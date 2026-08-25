@@ -6,6 +6,22 @@ import (
 	"strconv"
 	"unicode"
 )
+package main
+
+type Token struct {
+	Type  string
+	Value any
+}
+
+type Lexer struct {
+	pos    int
+	source string
+	next   Token
+}
+
+type Parser struct {
+	lexer *Lexer
+}
 
 // Função de selecionar proximo, dentro da estrutura Lexer
 func (l *Lexer) selectNext() {
