@@ -20,6 +20,9 @@ func (l *Lexer) selectNext() {
 	}
 	charAtual := l.source[l.pos]
 	switch {
+	case charAtual == '^':
+		l.pos++
+		l.next = Token{Type: "XOR", Value: "^"}
 	case charAtual == '+':
 		l.pos++
 		l.next = Token{Type: "PLUS", Value: "+"}
@@ -59,17 +62,22 @@ func (p *Parser) parseExpression() int {
 	result := p.lexer.next.Value.(int)
 	p.lexer.selectNext()
 
-	for p.lexer.next.Type == "PLUS" || p.lexer.next.Type == "MINUS" {
+	for p.lexer.next.Type == "PLUS" || p.lexer.next.Type == "MINUS" || p.lexer.next.Type == "XOR" {
 		operator := p.lexer.next.Type
 		p.lexer.selectNext()
 		if p.lexer.next.Type != "INT" {
 			panic("expected INT")
 		}
 		value := p.lexer.next.Value.(int)
-		if operator == "PLUS" {
-			result += value
-		} else {
-			result -= value
+
+		switch operator {
+
+		case "PLUS":
+			result = result + value
+		case "MINUS":
+			result = result - value
+		case "XOR":
+			result = result ^ value
 		}
 
 		p.lexer.selectNext()
