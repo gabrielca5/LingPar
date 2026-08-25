@@ -6,7 +6,6 @@ import (
 	"strconv"
 	"unicode"
 )
-package main
 
 type Token struct {
 	Type  string
@@ -31,7 +30,6 @@ func (l *Lexer) selectNext() {
 	}
 	if l.pos >= len(l.source) {
 		l.next = Token{Type: "EOF", Value: ""}
-
 		return // Final do Arquivo
 	}
 	charAtual := l.source[l.pos]
@@ -50,7 +48,7 @@ func (l *Lexer) selectNext() {
 		value, _ := strconv.Atoi(string(l.source[start:l.pos]))
 		l.next = Token{Type: "INT", Value: value}
 	default:
-		panic(fmt.Sprintf("Unknown character at position %d", l.pos))
+		panic(fmt.Sprintf("[Lexer] Unknown character at position %d", l.pos))
 	}
 }
 
@@ -62,7 +60,7 @@ func Run(source string) int {
 	result := parser.parseExpression()
 
 	if lexer.next.Type != "EOF" {
-		panic("erro: esperado EOF")
+		panic("[Parser] esperado EOF")
 	}
 
 	return result
@@ -70,7 +68,7 @@ func Run(source string) int {
 
 func (p *Parser) parseExpression() int {
 	if p.lexer.next.Type != "INT" {
-		panic("expected INT")
+		panic("[Parser] expected INT")
 	}
 	result := p.lexer.next.Value.(int)
 	p.lexer.selectNext()
@@ -79,7 +77,7 @@ func (p *Parser) parseExpression() int {
 		operator := p.lexer.next.Type
 		p.lexer.selectNext()
 		if p.lexer.next.Type != "INT" {
-			panic("expected INT")
+			panic("[Parser] expected INT")
 		}
 		value := p.lexer.next.Value.(int)
 		if operator == "PLUS" {
@@ -89,7 +87,6 @@ func (p *Parser) parseExpression() int {
 		}
 
 		p.lexer.selectNext()
-
 	}
 
 	return result
