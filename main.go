@@ -102,7 +102,6 @@ func (p *Parser) parseExpression() int {
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Println("uso: go run . \"1+1\"")
 		os.Exit(1)
 	}
 
