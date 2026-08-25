@@ -2,102 +2,89 @@ package main
 
 import (
 	"fmt"
-	"log"
 	"os"
 	"strconv"
-	"strings"
+	"unicode"
 )
 
-func ehChar(str string) bool {
-	r := (str == "+" || str == "-" || str == "/" || str == "*")
-	return r
+// Função de selecionar proximo, dentro da estrutura Lexer
+func (l *Lexer) selectNext() {
+	// Limpa espaçoes em branco do inicio
+	for l.pos < len(l.source) && l.source[l.pos] == ' ' {
+		l.pos++
+	}
+	if l.pos >= len(l.source) {
+		l.next = Token{Type: "EOF", Value: ""}
+
+		return // Final do Arquivo
+	}
+	charAtual := l.source[l.pos]
+	switch {
+	case charAtual == '+':
+		l.pos++
+		l.next = Token{Type: "PLUS", Value: "+"}
+	case charAtual == '-':
+		l.pos++
+		l.next = Token{Type: "MINUS", Value: "-"}
+	case unicode.IsDigit(rune(charAtual)):
+		start := l.pos
+		for l.pos < len(l.source) && unicode.IsDigit(rune(l.source[l.pos])) {
+			l.pos++
+		}
+		value, _ := strconv.Atoi(string(l.source[start:l.pos]))
+		l.next = Token{Type: "INT", Value: value}
+	default:
+		panic(fmt.Sprintf("Unknown character at position %d", l.pos))
+	}
+}
+
+func Run(source string) int {
+	lexer := &Lexer{source: source}
+	lexer.selectNext()
+
+	parser := &Parser{lexer: lexer}
+	result := parser.parseExpression()
+
+	if lexer.next.Type != "EOF" {
+		panic("erro: esperado EOF")
+	}
+
+	return result
+}
+
+func (p *Parser) parseExpression() int {
+	if p.lexer.next.Type != "INT" {
+		panic("expected INT")
+	}
+	result := p.lexer.next.Value.(int)
+	p.lexer.selectNext()
+
+	for p.lexer.next.Type == "PLUS" || p.lexer.next.Type == "MINUS" {
+		operator := p.lexer.next.Type
+		p.lexer.selectNext()
+		if p.lexer.next.Type != "INT" {
+			panic("expected INT")
+		}
+		value := p.lexer.next.Value.(int)
+		if operator == "PLUS" {
+			result += value
+		} else {
+			result -= value
+		}
+
+		p.lexer.selectNext()
+
+	}
+
+	return result
 }
 
 func main() {
-	input := strings.NewReplacer("+", " + ", "-", " - ", "*", " * ", "/", " / ").Replace(os.Args[1])
-	inputList := strings.Fields(input)
-	if len(inputList) == 0 {
-		log.Fatal("Erro: expressão vazia")
-	}
-	if ehChar(inputList[0]) {
-		log.Fatal("Erro: Não se pode começar com operador")
-	}
-	if ehChar(inputList[len(inputList)-1]) {
-		log.Fatal("Erro: Não se pode finalizar com operador")
+	if len(os.Args) < 2 {
+		fmt.Println("uso: go run . \"1+1\"")
+		os.Exit(1)
 	}
 
-	res := 0
-	somar := true
-	multiplicar := false
-	subtrair := false
-	dividir := false
-	for j := 0; j < len(inputList); j++ {
-		if j > 0 {
-			atualOperador := ehChar(inputList[j])
-			anteriorOperador := ehChar(inputList[j-1])
-
-			if atualOperador == anteriorOperador {
-				log.Fatal("Erro: Dois tipos Seguidos!")
-			}
-			if j == len(inputList)-1 && ehChar(inputList[j]) {
-				log.Fatal("Erro: Não se pode finalizar com operando")
-			}
-		}
-
-		switch inputList[j] {
-
-		case "+":
-			somar = true
-
-			subtrair = false
-			multiplicar = false
-			dividir = false
-
-		case "-":
-			subtrair = true
-
-			somar = false
-			multiplicar = false
-			dividir = false
-
-		case "*":
-			multiplicar = true
-
-			subtrair = false
-			somar = false
-			dividir = false
-
-		case "/":
-			dividir = true
-
-			multiplicar = false
-			somar = false
-			subtrair = false
-
-		default:
-
-			if j == 0 && ehChar(inputList[j]) {
-				log.Fatal("Erro: Não se pode começar com operando")
-			}
-			n, err := strconv.Atoi(inputList[j])
-			if err != nil {
-				log.Fatal("Erro: ", err)
-			}
-
-			if somar {
-				res += n
-			}
-			if subtrair {
-				res -= n
-			}
-			if multiplicar {
-				res *= n
-			}
-			if dividir {
-				res /= n
-			}
-		}
-	}
-	fmt.Println(res)
-
+	result := Run(os.Args[1])
+	fmt.Println(result)
 }
