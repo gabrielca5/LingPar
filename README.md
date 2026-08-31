@@ -7,10 +7,11 @@ Repositório para a matéria de LingPar
 ![Diagrama Sintático](https://compiler-tester.insper-comp.com.br/ds?version=v1.1)
 
 
-```ebnf
+## EBNF
+
+ebnf
 EXPRESSION = TERM, { ("+" | "-"), TERM } ;
 TERM = FACTOR, { ("*" | "/"), FACTOR } ;
-FACTOR = ("+" | "-"), FACTOR | "(", EXPRESSION, ")" | NUMBER ;
-NUMBER = DIGIT, {DIGIT} ;
-DIGIT = 0 | 1 | ... | 9 ;
-```
+FACTOR = NUMBER | ("+" | "-"), FACTOR | "(", EXPRESSION, ")" ;
+NUMBER = DIGIT, { DIGIT } ;
+DIGIT = "0" | "1" | ... | "9" ;
