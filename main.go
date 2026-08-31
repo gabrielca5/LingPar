@@ -123,7 +123,7 @@ func (p *Parser) parseBase() int {
 	case "OPEN_PAR":
 		p.lexer.selectNext()
 		res := p.parseExpression()
-		if p.lexer.next.Type == "CLOSE_PAR" {
+		if p.lexer.next.Type != "CLOSE_PAR" {
 			panic("[Parser] Expected close par expression")
 		}
 		p.lexer.selectNext()
