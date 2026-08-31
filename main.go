@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"strconv"
 	"unicode"
@@ -34,6 +35,10 @@ func (l *Lexer) selectNext() {
 	}
 	charAtual := l.source[l.pos]
 	switch {
+	case charAtual == '*' && l.pos+1 < len(l.source) && l.source[l.pos+1] == '*':
+		l.pos += 2
+		l.next = Token{Type: "POWER", Value: "**"}
+
 	case charAtual == '^': // XOR
 		l.pos++
 		l.next = Token{Type: "XOR", Value: "^"}
@@ -55,6 +60,7 @@ func (l *Lexer) selectNext() {
 	case charAtual == ')': // FECHA PAR
 		l.pos++
 		l.next = Token{Type: "CLOSE_PAR", Value: ")"}
+
 	case unicode.IsDigit(rune(charAtual)):
 		start := l.pos
 		for l.pos < len(l.source) && unicode.IsDigit(rune(l.source[l.pos])) {
@@ -88,39 +94,49 @@ func (p *Parser) parseTerm() int {
 
 	return result
 }
-
 func (p *Parser) parseFactor() int {
-	// Implementa o diagrama FACTOR
 	switch p.lexer.next.Type {
-
 	case "PLUS":
 		p.lexer.selectNext()
 		return p.parseFactor()
-
 	case "MINUS":
 		p.lexer.selectNext()
-		return -p.parseFactor() // Retorna o valor do indice da stack negativo
+		return -p.parseFactor()
+	default:
+		return p.parsePower()
+	}
+}
 
+func (p *Parser) parsePower() int {
+	result := p.parseBase()
+
+	if p.lexer.next.Type == "POWER" {
+		p.lexer.selectNext()
+		expoente := p.parseFactor()
+		result = int(math.Pow(float64(result), float64(expoente)))
+	}
+	return result
+}
+
+func (p *Parser) parseBase() int {
+	switch p.lexer.next.Type {
 	case "OPEN_PAR":
 		p.lexer.selectNext()
 		res := p.parseExpression()
-		if p.lexer.next.Type != "CLOSE_PAR" {
-			panic("[Parser] Expected closing par")
+		if p.lexer.next.Type == "CLOSE_PAR" {
+			panic("[Parser] Expected close par expression")
 		}
 		p.lexer.selectNext()
 		return res
-
 	case "INT":
 		result := p.lexer.next.Value.(int)
 		p.lexer.selectNext()
-		return result // Caso "Base" -> Início e parada
-
+		return result
 	default:
-		panic("[Parser] Expected factor, got " + p.lexer.next.Type)
+		panic(fmt.Sprintf("[Parser] Unknown operator %s", p.lexer.next.Type))
 	}
 
 }
-
 func Run(source string) int {
 	lexer := &Lexer{source: source}
 	lexer.selectNext()
