@@ -141,9 +141,6 @@ func (p *Parser) parseExpression() int {
 	for p.lexer.next.Type == "PLUS" || p.lexer.next.Type == "MINUS" || p.lexer.next.Type == "XOR" {
 		operator := p.lexer.next.Type
 		p.lexer.selectNext()
-		if p.lexer.next.Type != "INT" {
-			panic("[Parser] expected INT")
-		}
 		value := p.parseTerm()
 
 		switch operator {
