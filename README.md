@@ -6,6 +6,9 @@ Repositório para a matéria de LingPar
 
 ![Diagrama Sintático](https://compiler-tester.insper-comp.com.br/ds?version=v1.0)
 
+![Diagrama Sintático](https://compiler-tester.insper-comp.com.br/ds?version=v1.1)
+
+
 ```ebnf
 EXPRESSION = TERM, { ("+" | "-"), TERM } ;
 TERM = FACTOR, { ("*" | "/"), FACTOR } ;
