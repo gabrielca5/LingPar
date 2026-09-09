@@ -54,6 +54,9 @@ func (b *BinOp) Evaluate() int {
 	case "MULT":
 		return left * right
 	case "DIV":
+		if right == 0 {
+			panic("[Semantic] Division by zero")
+		}
 		return left / right
 	case "XOR":
 		return left ^ right
