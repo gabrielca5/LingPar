@@ -7,6 +7,8 @@ import (
 	"unicode"
 )
 
+// Diagrama Sintático: https://SEU-LINK-ATUALIZADO-AQUI (mesma figura, apenas atualize a URL)
+
 type Token struct {
 	Type  string
 	Value any
@@ -16,6 +18,85 @@ type Lexer struct {
 	pos    int
 	source string
 	next   Token
+}
+
+// Node é a "classe abstrata" da AST. Toda operação da linguagem implementa esta interface.
+type Node interface {
+	Evaluate() int
+}
+
+// BaseNode guarda os atributos comuns a todo nó: value e children.
+// As classes concretas o embutem para herdar esses atributos.
+type BaseNode struct {
+	Value    any
+	Children []Node
+}
+
+// BinOp - Binary Operation. Contém 2 filhos.
+type BinOp struct {
+	BaseNode
+}
+
+func NewBinOp(value string, left Node, right Node) *BinOp {
+	return &BinOp{BaseNode{Value: value, Children: []Node{left, right}}}
+}
+
+// Evaluate faz o override: resolve os dois filhos e aplica o operador.
+func (b *BinOp) Evaluate() int {
+	left := b.Children[0].Evaluate()
+	right := b.Children[1].Evaluate()
+
+	switch b.Value.(string) {
+	case "PLUS":
+		return left + right
+	case "MINUS":
+		return left - right
+	case "MULT":
+		return left * right
+	case "DIV":
+		return left / right
+	case "XOR":
+		return left ^ right
+	default:
+		panic("[BinOp] Unknown operator: " + b.Value.(string))
+	}
+}
+
+// UnOp - Unary Operation. Contém 1 filho.
+type UnOp struct {
+	BaseNode
+}
+
+func NewUnOp(value string, child Node) *UnOp {
+	return &UnOp{BaseNode{Value: value, Children: []Node{child}}}
+}
+
+// Evaluate faz o override: resolve o filho e aplica o operador unário.
+func (u *UnOp) Evaluate() int {
+	value := u.Children[0].Evaluate()
+
+	switch u.Value.(string) {
+	case "PLUS":
+		return value
+	case "MINUS":
+		return -value
+	default:
+		panic("[UnOp] Unknown operator: " + u.Value.(string))
+	}
+}
+
+// IntVal - Integer value. Não contém filhos.
+type IntVal struct {
+	BaseNode
+}
+
+func NewIntVal(value int) *IntVal {
+	return &IntVal{BaseNode{Value: value, Children: nil}}
+}
+
+// Evaluate faz o override: retorna o próprio valor inteiro.
+func (i *IntVal) Evaluate() int {
+	return i.Value.(int)
 }
 
 type Parser struct {
@@ -67,58 +148,63 @@ func (l *Lexer) selectNext() {
 	}
 }
 
-func (p *Parser) parseTerm() int {
-	// Implementa o diagrama TERM
+// parseFactor agora monta e retorna o Node correspondente ao diagrama FACTOR.
+func (p *Parser) parseFactor() Node {
+	switch p.lexer.next.Type {
+
+	case "PLUS":
+		p.lexer.selectNext()
+		return NewUnOp("PLUS", p.parseFactor())
+
+	case "MINUS":
+		p.lexer.selectNext()
+		return NewUnOp("MINUS", p.parseFactor())
+
+	case "OPEN_PAR":
+		p.lexer.selectNext()
+		node := p.parseExpression()
+		if p.lexer.next.Type != "CLOSE_PAR" {
+			panic("[Parser] Expected closing par")
+		}
+		p.lexer.selectNext()
+		return node
+
+	case "INT":
+		node := NewIntVal(p.lexer.next.Value.(int))
+		p.lexer.selectNext()
+		return node // Caso "Base" -> Início e parada
+
+	default:
+		panic("[Parser] Expected factor, got " + p.lexer.next.Type)
+	}
+}
+
+// parseTerm agora monta e retorna o Node correspondente ao diagrama TERM.
+func (p *Parser) parseTerm() Node {
 	result := p.parseFactor()
 
 	for p.lexer.next.Type == "MULT" || p.lexer.next.Type == "DIV" {
 		operator := p.lexer.next.Type
 		p.lexer.selectNext()
-		next := p.parseFactor()
-
-		switch operator {
-		case "MULT":
-			result *= next
-
-		case "DIV":
-			result /= next
-		}
-
+		right := p.parseFactor()
+		result = NewBinOp(operator, result, right)
 	}
 
 	return result
 }
 
-func (p *Parser) parseFactor() int {
-	// Implementa o diagrama FACTOR
-	switch p.lexer.next.Type {
+// parseExpression agora monta e retorna o Node correspondente ao diagrama EXPRESSION.
+func (p *Parser) parseExpression() Node {
+	result := p.parseTerm()
 
-	case "PLUS":
+	for p.lexer.next.Type == "PLUS" || p.lexer.next.Type == "MINUS" || p.lexer.next.Type == "XOR" {
+		operator := p.lexer.next.Type
 		p.lexer.selectNext()
-		return p.parseFactor()
-
-	case "MINUS":
-		p.lexer.selectNext()
-		return -p.parseFactor() // Retorna o valor do indice da stack negativo
-
-	case "OPEN_PAR":
-		p.lexer.selectNext()
-		res := p.parseExpression()
-		if p.lexer.next.Type != "CLOSE_PAR" {
-			panic("[Parser] Expected closing par")
-		}
-		p.lexer.selectNext()
-		return res
-
-	case "INT":
-		result := p.lexer.next.Value.(int)
-		p.lexer.selectNext()
-		return result // Caso "Base" -> Início e parada
-
-	default:
-		panic("[Parser] Expected factor, got " + p.lexer.next.Type)
+		right := p.parseTerm()
+		result = NewBinOp(operator, result, right)
 	}
 
+	return result
 }
 
 func Run(source string) int {
@@ -126,36 +212,13 @@ func Run(source string) int {
 	lexer.selectNext()
 
 	parser := &Parser{lexer: lexer}
-	result := parser.parseExpression()
+	root := parser.parseExpression()
 
 	if lexer.next.Type != "EOF" {
 		panic("[Parser] esperado EOF")
 	}
 
-	return result
-}
-
-func (p *Parser) parseExpression() int {
-	result := p.parseTerm()
-
-	for p.lexer.next.Type == "PLUS" || p.lexer.next.Type == "MINUS" || p.lexer.next.Type == "XOR" {
-		operator := p.lexer.next.Type
-		p.lexer.selectNext()
-		value := p.parseTerm()
-
-		switch operator {
-
-		case "PLUS":
-			result = result + value
-		case "MINUS":
-			result = result - value
-		case "XOR":
-			result = result ^ value
-		}
-
-	}
-
-	return result
+	return root.Evaluate()
 }
 
 func main() {
