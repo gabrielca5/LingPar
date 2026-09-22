@@ -3,11 +3,71 @@ package main
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"strconv"
 	"unicode"
 )
 
-// Diagrama Sintático: https://SEU-LINK-ATUALIZADO-AQUI (mesma figura, apenas atualize a URL)
+// ============================================================
+// PrePro
+// ============================================================
+
+// PrePro representa a etapa de pré-processamento, executada antes
+// da análise léxica. Por enquanto trata apenas de comentários inline.
+type PrePro struct{}
+
+var commentRegex = regexp.MustCompile(`//[^\n]*`)
+
+// Filter remove todo texto entre "//" e "\n", preservando a quebra de linha.
+func (PrePro) Filter(code string) string {
+	return commentRegex.ReplaceAllString(code, "")
+}
+
+// ============================================================
+// Tabela de Símbolos
+// ============================================================
+
+// Variable é um wrapper para as características de uma variável.
+type Variable struct {
+	Value int
+}
+
+// SymbolTable armazena as variáveis do programa em execução.
+type SymbolTable struct {
+	table map[string]Variable
+}
+
+func NewSymbolTable() *SymbolTable {
+	return &SymbolTable{table: make(map[string]Variable)}
+}
+
+// GetTable / SetTable funcionam como o getter/setter do atributo "table".
+func (st *SymbolTable) GetTable() map[string]Variable {
+	return st.table
+}
+
+func (st *SymbolTable) SetTable(table map[string]Variable) {
+	st.table = table
+}
+
+// Get retorna o valor de uma variável. Dispara erro semântico se ela
+// não existir na tabela.
+func (st *SymbolTable) Get(name string) int {
+	variable, exists := st.table[name]
+	if !exists {
+		panic("[Semantic] Variable '" + name + "' does not exist")
+	}
+	return variable.Value
+}
+
+// Set cria ou atualiza o valor de uma variável.
+func (st *SymbolTable) Set(name string, value int) {
+	st.table[name] = Variable{Value: value}
+}
+
+// ============================================================
+// Lexer
+// ============================================================
 
 type Token struct {
 	Type  string
@@ -20,13 +80,97 @@ type Lexer struct {
 	next   Token
 }
 
-// Node é a "classe abstrata" da AST. Toda operação da linguagem implementa esta interface.
-type Node interface {
-	Evaluate() int
+// reservedWords mapeia palavras reservadas para o tipo de Token correto.
+// Um identificador só vira token IDEN se não estiver nessa lista.
+var reservedWords = map[string]string{
+	"Println": "PRINT",
 }
 
-// BaseNode guarda os atributos comuns a todo nó: value e children.
-// As classes concretas o embutem para herdar esses atributos.
+// Função de selecionar proximo, dentro da estrutura Lexer
+func (l *Lexer) selectNext() {
+	// Limpa espaços e tabs em branco do inicio (quebras de linha SÃO significativas agora)
+	for l.pos < len(l.source) && (l.source[l.pos] == ' ' || l.source[l.pos] == '\t') {
+		l.pos++
+	}
+	if l.pos >= len(l.source) {
+		l.next = Token{Type: "EOF", Value: ""}
+		return // Final do Arquivo
+	}
+	charAtual := l.source[l.pos]
+	switch {
+	case charAtual == '\n': // END (fim de instrução)
+		l.pos++
+		l.next = Token{Type: "END", Value: "\n"}
+	case charAtual == '=': // ASSIGN
+		l.pos++
+		l.next = Token{Type: "ASSIGN", Value: "="}
+	case charAtual == '^': // XOR
+		l.pos++
+		l.next = Token{Type: "XOR", Value: "^"}
+	case charAtual == '+': // PLUS
+		l.pos++
+		l.next = Token{Type: "PLUS", Value: "+"}
+	case charAtual == '-': // MINUS
+		l.pos++
+		l.next = Token{Type: "MINUS", Value: "-"}
+	case charAtual == '*': // MULTI
+		l.pos++
+		l.next = Token{Type: "MULT", Value: "*"}
+	case charAtual == '/': // DIV
+		l.pos++
+		l.next = Token{Type: "DIV", Value: "/"}
+	case charAtual == '(': // ABRE PAR
+		l.pos++
+		l.next = Token{Type: "OPEN_PAR", Value: "("}
+	case charAtual == ')': // FECHA PAR
+		l.pos++
+		l.next = Token{Type: "CLOSE_PAR", Value: ")"}
+	case charAtual == '!': // FACT
+		l.pos++
+		l.next = Token{Type: "FACT", Value: "!"}
+	case unicode.IsDigit(rune(charAtual)):
+		start := l.pos
+		for l.pos < len(l.source) && unicode.IsDigit(rune(l.source[l.pos])) {
+			l.pos++
+		}
+		value, _ := strconv.Atoi(string(l.source[start:l.pos]))
+		l.next = Token{Type: "INT", Value: value}
+	case unicode.IsLetter(rune(charAtual)):
+		start := l.pos
+		for l.pos < len(l.source) &&
+			(unicode.IsLetter(rune(l.source[l.pos])) ||
+				unicode.IsDigit(rune(l.source[l.pos])) ||
+				l.source[l.pos] == '_') {
+			l.pos++
+		}
+		word := l.source[start:l.pos]
+		if tokenType, isReserved := reservedWords[word]; isReserved {
+			l.next = Token{Type: tokenType, Value: word}
+		} else {
+			l.next = Token{Type: "IDEN", Value: word}
+		}
+	default:
+		panic(fmt.Sprintf("[Lexer] Unknown character at position %d", l.pos))
+	}
+}
+
+// ============================================================
+// AST - Node
+// ============================================================
+
+// Node agora recebe a SymbolTable em Evaluate, para permitir leitura
+// e escrita de variáveis durante a execução.
+type Node interface {
+	Evaluate(st *SymbolTable) int
+}
+
+// Named é implementado pelos nós que possuem um nome referenciável
+// (hoje, apenas Identifier). Usado pelo Assignment para descobrir em
+// qual variável gravar, sem precisar chamar Evaluate no primeiro filho.
+type Named interface {
+	Name() string
+}
+
 type BaseNode struct {
 	Value    any
 	Children []Node
@@ -42,9 +186,9 @@ func NewBinOp(value string, left Node, right Node) *BinOp {
 }
 
 // Evaluate faz o override: resolve os dois filhos e aplica o operador.
-func (b *BinOp) Evaluate() int {
-	left := b.Children[0].Evaluate()
-	right := b.Children[1].Evaluate()
+func (b *BinOp) Evaluate(st *SymbolTable) int {
+	left := b.Children[0].Evaluate(st)
+	right := b.Children[1].Evaluate(st)
 
 	switch b.Value.(string) {
 	case "PLUS":
@@ -75,8 +219,8 @@ func NewUnOp(value string, child Node) *UnOp {
 }
 
 // Evaluate faz o override: resolve o filho e aplica o operador unário.
-func (u *UnOp) Evaluate() int {
-	value := u.Children[0].Evaluate()
+func (u *UnOp) Evaluate(st *SymbolTable) int {
+	value := u.Children[0].Evaluate(st)
 
 	switch u.Value.(string) {
 	case "PLUS":
@@ -112,60 +256,102 @@ func NewIntVal(value int) *IntVal {
 }
 
 // Evaluate faz o override: retorna o próprio valor inteiro.
-func (i *IntVal) Evaluate() int {
+func (i *IntVal) Evaluate(st *SymbolTable) int {
 	return i.Value.(int)
 }
 
-type Parser struct {
-	lexer *Lexer
+// Identifier - referência a uma variável. Não contém filhos; o valor
+// é buscado na SymbolTable no momento da execução.
+type Identifier struct {
+	BaseNode
 }
 
-// Função de selecionar proximo, dentro da estrutura Lexer
-func (l *Lexer) selectNext() {
-	// Limpa espaçoes em branco do inicio
-	for l.pos < len(l.source) && l.source[l.pos] == ' ' {
-		l.pos++
+func NewIdentifier(name string) *Identifier {
+	return &Identifier{BaseNode{Value: name, Children: nil}}
+}
+
+func (i *Identifier) Evaluate(st *SymbolTable) int {
+	return st.Get(i.Value.(string))
+}
+
+// Name expõe o nome da variável (usado pelo Assignment).
+func (i *Identifier) Name() string {
+	return i.Value.(string)
+}
+
+// Print - nó de impressão (Println). 1 filho, sem retorno útil.
+type Print struct {
+	BaseNode
+}
+
+func NewPrint(child Node) *Print {
+	return &Print{BaseNode{Children: []Node{child}}}
+}
+
+func (p *Print) Evaluate(st *SymbolTable) int {
+	fmt.Println(p.Children[0].Evaluate(st))
+	return 0
+}
+
+// Assignment - nó de atribuição (x = expr). 2 filhos: o primeiro é o
+// Identifier de destino (não é avaliado), o segundo é a expressão.
+type Assignment struct {
+	BaseNode
+}
+
+func NewAssignment(identifier Node, expression Node) *Assignment {
+	return &Assignment{BaseNode{Children: []Node{identifier, expression}}}
+}
+
+func (a *Assignment) Evaluate(st *SymbolTable) int {
+	target, ok := a.Children[0].(Named)
+	if !ok {
+		panic("[Semantic] Left side of assignment is not a variable")
 	}
-	if l.pos >= len(l.source) {
-		l.next = Token{Type: "EOF", Value: ""}
-		return // Final do Arquivo
+	value := a.Children[1].Evaluate(st)
+	st.Set(target.Name(), value)
+	return 0
+}
+
+// Block - nó de bloco de instruções. N filhos, um por instrução.
+type Block struct {
+	BaseNode
+}
+
+func NewBlock() *Block {
+	return &Block{BaseNode{Children: []Node{}}}
+}
+
+func (b *Block) AddChild(child Node) {
+	b.Children = append(b.Children, child)
+}
+
+func (b *Block) Evaluate(st *SymbolTable) int {
+	for _, child := range b.Children {
+		child.Evaluate(st)
 	}
-	charAtual := l.source[l.pos]
-	switch {
-	case charAtual == '^': // XOR
-		l.pos++
-		l.next = Token{Type: "XOR", Value: "^"}
-	case charAtual == '+': // PLUS
-		l.pos++
-		l.next = Token{Type: "PLUS", Value: "+"}
-	case charAtual == '-': // MINUS
-		l.pos++
-		l.next = Token{Type: "MINUS", Value: "-"}
-	case charAtual == '*': // MULTI
-		l.pos++
-		l.next = Token{Type: "MULT", Value: "*"}
-	case charAtual == '/': // DIV
-		l.pos++
-		l.next = Token{Type: "DIV", Value: "/"}
-	case charAtual == '(': // ABRE PAR
-		l.pos++
-		l.next = Token{Type: "OPEN_PAR", Value: "("}
-	case charAtual == ')': // FECHA PAR
-		l.pos++
-		l.next = Token{Type: "CLOSE_PAR", Value: ")"}
-	case charAtual == '!': // FACT
-		l.pos++
-		l.next = Token{Type: "FACT", Value: "!"}
-	case unicode.IsDigit(rune(charAtual)):
-		start := l.pos
-		for l.pos < len(l.source) && unicode.IsDigit(rune(l.source[l.pos])) {
-			l.pos++
-		}
-		value, _ := strconv.Atoi(string(l.source[start:l.pos]))
-		l.next = Token{Type: "INT", Value: value}
-	default:
-		panic(fmt.Sprintf("[Lexer] Unknown character at position %d", l.pos))
-	}
+	return 0
+}
+
+// NoOp - instrução vazia (dummy). Não faz nada.
+type NoOp struct {
+	BaseNode
+}
+
+func NewNoOp() *NoOp {
+	return &NoOp{}
+}
+
+func (n *NoOp) Evaluate(st *SymbolTable) int {
+	return 0
+}
+
+// ============================================================
+// Parser
+// ============================================================
+
+type Parser struct {
+	lexer *Lexer
 }
 
 // parseFactor agora monta e retorna o Node correspondente ao diagrama FACTOR.
@@ -199,7 +385,8 @@ func (p *Parser) parseFactPrimary() Node {
 	return node
 }
 
-// parsePrimary trata o nível de maior precedência: parênteses e valores INT.
+// parsePrimary trata o nível de maior precedência: parênteses, valores
+// INT e agora também identificadores (variáveis).
 func (p *Parser) parsePrimary() Node {
 	switch p.lexer.next.Type {
 
@@ -216,6 +403,11 @@ func (p *Parser) parsePrimary() Node {
 		node := NewIntVal(p.lexer.next.Value.(int))
 		p.lexer.selectNext()
 		return node // Caso "Base" -> Início e parada
+
+	case "IDEN":
+		node := NewIdentifier(p.lexer.next.Value.(string))
+		p.lexer.selectNext()
+		return node
 
 	default:
 		panic("[Parser] Expected factor, got " + p.lexer.next.Type)
@@ -250,25 +442,109 @@ func (p *Parser) parseExpression() Node {
 	return result
 }
 
-func Run(source string) int {
+// parseStatement trata uma única instrução: atribuição, print ou linha vazia.
+// STATEMENT = ( ε | ASSIGNMENT | PRINT ), EOL ;
+func (p *Parser) parseStatement() Node {
+	switch p.lexer.next.Type {
+
+	case "IDEN":
+		name := p.lexer.next.Value.(string)
+		identifier := NewIdentifier(name)
+		p.lexer.selectNext()
+
+		if p.lexer.next.Type != "ASSIGN" {
+			panic("[Parser] Expected '=' in assignment")
+		}
+		p.lexer.selectNext()
+
+		expression := p.parseExpression()
+		return NewAssignment(identifier, expression)
+
+	case "PRINT":
+		p.lexer.selectNext()
+
+		if p.lexer.next.Type != "OPEN_PAR" {
+			panic("[Parser] Expected '(' after Println")
+		}
+		p.lexer.selectNext()
+
+		expression := p.parseExpression()
+
+		if p.lexer.next.Type != "CLOSE_PAR" {
+			panic("[Parser] Expected ')' to close Println")
+		}
+		p.lexer.selectNext()
+
+		return NewPrint(expression)
+
+	case "END":
+		// Linha vazia
+		return NewNoOp()
+
+	default:
+		panic("[Parser] Unexpected token in statement: " + p.lexer.next.Type)
+	}
+}
+
+// parseProgram é o novo ponto de entrada da análise sintática.
+// PROGRAM = { STATEMENT } ;
+func (p *Parser) parseProgram() Node {
+	block := NewBlock()
+
+	for p.lexer.next.Type != "EOF" {
+		statement := p.parseStatement()
+		block.AddChild(statement)
+
+		if p.lexer.next.Type != "END" {
+			panic("[Parser] Expected end of line")
+		}
+		p.lexer.selectNext()
+	}
+
+	return block
+}
+
+// ============================================================
+// Run / main
+// ============================================================
+
+// Run monta o Lexer e o Parser, e devolve a raiz da AST (um Block).
+// A execução (Evaluate) fica a cargo da main, que precisa criar a
+// SymbolTable antes.
+func Run(source string) Node {
 	lexer := &Lexer{source: source}
 	lexer.selectNext()
 
 	parser := &Parser{lexer: lexer}
-	root := parser.parseExpression()
+	root := parser.parseProgram()
 
 	if lexer.next.Type != "EOF" {
 		panic("[Parser] esperado EOF")
 	}
 
-	return root.Evaluate()
+	return root
 }
 
 func main() {
 	if len(os.Args) < 2 {
+		fmt.Println("Uso: main <arquivo>")
 		os.Exit(1)
 	}
 
-	result := Run(os.Args[1])
-	fmt.Println(result)
+	content, err := os.ReadFile(os.Args[1])
+	if err != nil {
+		panic("[IO] Could not read file: " + err.Error())
+	}
+
+	// Garante quebra de linha final, para que a última instrução
+	// também seja fechada por um token END.
+	code := string(content) + "\n"
+
+	prepro := PrePro{}
+	filtered := prepro.Filter(code)
+
+	root := Run(filtered)
+
+	st := NewSymbolTable()
+	root.Evaluate(st)
 }
