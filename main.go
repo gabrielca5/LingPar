@@ -5,6 +5,7 @@ import (
 	"os"
 	"regexp"
 	"strconv"
+	"strings"
 	"unicode"
 )
 
@@ -13,14 +14,49 @@ import (
 // ============================================================
 
 // PrePro representa a etapa de pré-processamento, executada antes
-// da análise léxica. Por enquanto trata apenas de comentários inline.
+// da análise léxica. Trata comentários inline e a resolução de
+// constantes ("define"), ambos via substituição textual.
 type PrePro struct{}
 
 var commentRegex = regexp.MustCompile(`//[^\n]*`)
 
-// Filter remove todo texto entre "//" e "\n", preservando a quebra de linha.
+// defineRegex captura "define NOME = VALOR" até o fim da linha.
+// O valor é resolvido por substituição direta: o símbolo NOME
+// desaparece completamente antes da etapa léxica.
+var defineRegex = regexp.MustCompile(`\bdefine\b[ \t]+([A-Za-z_][A-Za-z0-9_]*)[ \t]*=[ \t]*([^\n]*)`)
+
+// Filter remove comentários (//...) e resolve constantes (define ...),
+// preservando as quebras de linha em ambos os casos.
 func (PrePro) Filter(code string) string {
-	return commentRegex.ReplaceAllString(code, "")
+	code = commentRegex.ReplaceAllString(code, "")
+	code = resolveConstants(code)
+	return code
+}
+
+// resolveConstants processa cada "define NOME = VALOR" encontrado:
+// remove a declaração do código (mantendo a quebra de linha) e
+// substitui, por substituição direta, todas as ocorrências de NOME
+// pelo texto de VALOR no restante do código.
+func resolveConstants(code string) string {
+	for {
+		loc := defineRegex.FindStringSubmatchIndex(code)
+		if loc == nil {
+			break
+		}
+
+		name := code[loc[2]:loc[3]]
+		value := strings.TrimSpace(code[loc[4]:loc[5]])
+
+		// Remove a declaração em si, preservando o "\n" que vem depois.
+		code = code[:loc[0]] + code[loc[1]:]
+
+		// "$" tem significado especial em ReplaceAllString; escapamos por segurança.
+		safeValue := strings.ReplaceAll(value, "$", "$$")
+
+		nameRegex := regexp.MustCompile(`\b` + regexp.QuoteMeta(name) + `\b`)
+		code = nameRegex.ReplaceAllString(code, safeValue)
+	}
+	return code
 }
 
 // ============================================================
@@ -29,7 +65,8 @@ func (PrePro) Filter(code string) string {
 
 // Variable é um wrapper para as características de uma variável.
 type Variable struct {
-	Value int
+	Value     int
+	Immutable bool
 }
 
 // SymbolTable armazena as variáveis do programa em execução.
@@ -60,9 +97,20 @@ func (st *SymbolTable) Get(name string) int {
 	return variable.Value
 }
 
-// Set cria ou atualiza o valor de uma variável.
+// Set cria ou atualiza o valor de uma variável comum (atribuição "x = expr").
+// Dispara erro semântico se a variável já existir como imutável.
 func (st *SymbolTable) Set(name string, value int) {
-	st.table[name] = Variable{Value: value}
+	if variable, exists := st.table[name]; exists && variable.Immutable {
+		panic("[Semantic] Cannot change the value of '" + name + "': variable is immutable")
+	}
+	st.table[name] = Variable{Value: value, Immutable: false}
+}
+
+// Declare cria uma variável marcando se ela é imutável ("const x = expr").
+// Diferente de Set, não valida imutabilidade prévia: é usado apenas na
+// declaração, que já exige inicialização.
+func (st *SymbolTable) Declare(name string, value int, immutable bool) {
+	st.table[name] = Variable{Value: value, Immutable: immutable}
 }
 
 // ============================================================
@@ -84,6 +132,7 @@ type Lexer struct {
 // Um identificador só vira token IDEN se não estiver nessa lista.
 var reservedWords = map[string]string{
 	"Println": "PRINT",
+	"const":   "CONST",
 }
 
 // Função de selecionar proximo, dentro da estrutura Lexer
@@ -313,6 +362,27 @@ func (a *Assignment) Evaluate(st *SymbolTable) int {
 	return 0
 }
 
+// ConstDecl - nó de declaração de variável imutável ("const x = expr").
+// Mesma forma do Assignment (2 filhos: Identifier + expressão), mas
+// registra a variável na SymbolTable como imutável via Declare.
+type ConstDecl struct {
+	BaseNode
+}
+
+func NewConstDecl(identifier Node, expression Node) *ConstDecl {
+	return &ConstDecl{BaseNode{Children: []Node{identifier, expression}}}
+}
+
+func (c *ConstDecl) Evaluate(st *SymbolTable) int {
+	target, ok := c.Children[0].(Named)
+	if !ok {
+		panic("[Semantic] Left side of const declaration is not a variable")
+	}
+	value := c.Children[1].Evaluate(st)
+	st.Declare(target.Name(), value, true)
+	return 0
+}
+
 // Block - nó de bloco de instruções. N filhos, um por instrução.
 type Block struct {
 	BaseNode
@@ -459,6 +529,24 @@ func (p *Parser) parseStatement() Node {
 
 		expression := p.parseExpression()
 		return NewAssignment(identifier, expression)
+
+	case "CONST":
+		p.lexer.selectNext()
+
+		if p.lexer.next.Type != "IDEN" {
+			panic("[Parser] Expected identifier after 'const'")
+		}
+		name := p.lexer.next.Value.(string)
+		identifier := NewIdentifier(name)
+		p.lexer.selectNext()
+
+		if p.lexer.next.Type != "ASSIGN" {
+			panic("[Parser] Expected '=' in const declaration")
+		}
+		p.lexer.selectNext()
+
+		expression := p.parseExpression()
+		return NewConstDecl(identifier, expression)
 
 	case "PRINT":
 		p.lexer.selectNext()
