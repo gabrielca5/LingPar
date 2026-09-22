@@ -11,14 +11,12 @@ Repositório para a matéria de LingPar
 
 ```ebnf
 PROGRAM = { STATEMENT } ;
-STATEMENT = ( ε | ASSIGNMENT | PRINT ), EOL ;
-ASSIGNMENT = IDENTIFIER, "=", EXPRESSION ;
-PRINT = "Println", "(", EXPRESSION, ")" ;
+STATEMENT = ( "Println", "(", EXPRESSION, ")" | IDENTIFIER, "=", EXPRESSION | Ε ), "\n" ;
 EXPRESSION = TERM, { ("+" | "-"), TERM } ;
 TERM = FACTOR, { ("*" | "/"), FACTOR } ;
 FACTOR = NUMBER | IDENTIFIER | ("+" | "-"), FACTOR | "(", EXPRESSION, ")" ;
 IDENTIFIER = LETTER, { LETTER | DIGIT | "_" } ;
 NUMBER = DIGIT, { DIGIT } ;
-LETTER = "a" | ... | "z" | "A" | ... | "Z" ;
+LETTER = "a" | "b" | ... | "z" | "A" | "B" | ... | "Z" ;
 DIGIT = "0" | "1" | ... | "9" ;
 ```
