@@ -4,15 +4,19 @@
 
 Repositório para a matéria de LingPar
 
-![Diagrama Sintático](https://compiler-tester.insper-comp.com.br/ds?version=v1.2)
+![Diagrama Sintático](https://compiler-tester.insper-comp.com.br/ds?version=v2.0)
 
 
 ## EBNF
 
 ```ebnf
+PROGRAM = { STATEMENT } ;
+STATEMENT = ( "Println", "(", EXPRESSION, ")" | IDENTIFIER, "=", EXPRESSION | Ε ), "\n" ;
 EXPRESSION = TERM, { ("+" | "-"), TERM } ;
 TERM = FACTOR, { ("*" | "/"), FACTOR } ;
-FACTOR = NUMBER | ("+" | "-"), FACTOR | "(", EXPRESSION, ")" ;
+FACTOR = NUMBER | IDENTIFIER | ("+" | "-"), FACTOR | "(", EXPRESSION, ")" ;
+IDENTIFIER = LETTER, { LETTER | DIGIT | "_" } ;
 NUMBER = DIGIT, { DIGIT } ;
-DIGIT = "0" | "1" | ... | "9" 
+LETTER = "a" | "b" | ... | "z" | "A" | "B" | ... | "Z" ;
+DIGIT = "0" | "1" | ... | "9" ;
 ```
