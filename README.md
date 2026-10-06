@@ -18,8 +18,5 @@ BTERM = REXPR, { "AND", REXPR } ;
 REXPR = EXPR, { ( "EQ" | ">" | "<" ), EXPR } ;
 EXPR = TERM, { ( "+" | "-" | "^" ), TERM } ;
 TERM = FACTOR, { ( "*" | "/" ), FACTOR } ;
-FACTOR = "INT"
-       | "IDEN"
-       | ( "+" | "-" | "NOT" ), FACTOR
-       | "(", BEXPR, ")" ;
+FACTOR = "INT" | "IDEN" | ( "+" | "-" | "NOT" ), FACTOR | "(", BEXPR, ")" ;
 ```
