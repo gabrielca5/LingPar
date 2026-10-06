@@ -4,19 +4,27 @@
 
 Repositório para a matéria de LingPar
 
-![Diagrama Sintático](https://compiler-tester.insper-comp.com.br/ds?version=v2.0)
+![Diagrama Sintático](https://compiler-tester.insper-comp.com.br/ds?version=v2.1)
 
 
 ## EBNF
 
 ```ebnf
-PROGRAM = { STATEMENT } ;
-STATEMENT = ( "Println", "(", EXPRESSION, ")" | IDENTIFIER, "=", EXPRESSION | Ε ), "\n" ;
-EXPRESSION = TERM, { ("+" | "-"), TERM } ;
-TERM = FACTOR, { ("*" | "/"), FACTOR } ;
-FACTOR = NUMBER | IDENTIFIER | ("+" | "-"), FACTOR | "(", EXPRESSION, ")" ;
-IDENTIFIER = LETTER, { LETTER | DIGIT | "_" } ;
-NUMBER = DIGIT, { DIGIT } ;
-LETTER = "a" | "b" | ... | "z" | "A" | "B" | ... | "Z" ;
-DIGIT = "0" | "1" | ... | "9" ;
+PROGR = { STMT } ;
+BLOCK = "{", "EOL", { STMT }, "}" ;
+STMT = [ "IDEN", "=", BEXPR
+       | "CONST", "IDEN", "=", EXPR
+       | "PRINT", "(", EXPR, ")"
+       | "IF", BEXPR, BLOCK, [ "ELSE", BLOCK ]
+       | "FOR", "IDEN", "=", BEXPR, ";", BEXPR, ";", "IDEN", "=", BEXPR, BLOCK
+       ], "EOL" ;
+BEXPR = BTERM, { "OR", BTERM } ;
+BTERM = REXPR, { "AND", REXPR } ;
+REXPR = EXPR, { ( "EQ" | ">" | "<" ), EXPR } ;
+EXPR = TERM, { ( "+" | "-" | "^" ), TERM } ;
+TERM = FACTOR, { ( "*" | "/" ), FACTOR } ;
+FACTOR = "INT"
+       | "IDEN"
+       | ( "+" | "-" | "NOT" ), FACTOR
+       | "(", BEXPR, ")" ;
 ```
