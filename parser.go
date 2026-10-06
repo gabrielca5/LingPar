@@ -49,6 +49,18 @@ func (p *Parser) parsePrimary() Node {
 		p.lexer.selectNext()
 		return node
 
+	case "SCAN":
+		p.lexer.selectNext()
+		if p.lexer.next.Type != "OPEN_PAR" {
+			panic("[Parser] Expected '(' after Scanln")
+		}
+		p.lexer.selectNext()
+		if p.lexer.next.Type != "CLOSE_PAR" {
+			panic("[Parser] Expected ')' to close Scanln")
+		}
+		p.lexer.selectNext()
+		return NewScan()
+
 	default:
 		panic("[Parser] Expected factor, got " + p.lexer.next.Type)
 	}
@@ -132,6 +144,21 @@ func (p *Parser) parseAssignment() Node {
 	expression := p.parseBExpr()
 	return NewAssignment(identifier, expression)
 }
+
+// isAssignmentAhead olha dois tokens à frente (IDEN seguido de "=") para
+// distinguir "for x = 0; ..." de "for x < 10 { ... }". O estado do lexer é
+// copiado e restaurado, já que ele só guarda posição e token atual.
+func (p *Parser) isAssignmentAhead() bool {
+	if p.lexer.next.Type != "IDEN" {
+		return false
+	}
+	saved := *p.lexer
+	p.lexer.selectNext()
+	isAssign := p.lexer.next.Type == "ASSIGN"
+	*p.lexer = saved
+	return isAssign
+}
+
 func (p *Parser) parseSemicolon() {
 	if p.lexer.next.Type != "SEMICOLON" {
 		panic("[Parser] Expected ';' after for initialization")
@@ -155,8 +182,19 @@ func (p *Parser) parseStatement() Node {
 			return NewIfElse(condition, block, elseBlock)
 		}
 		return NewIf(condition, block)
+	case "OPEN_BRACE":
+		// Bloco solto, sem if/for na frente.
+		return p.parseBlock()
+
 	case "FOR":
 		p.lexer.selectNext()
+
+		// Forma curta: "for CONDICAO { ... }", sem inicialização nem incremento.
+		if !p.isAssignmentAhead() {
+			cond := p.parseBExpr()
+			return NewFor(NewNoOp(), cond, NewNoOp(), p.parseBlock())
+		}
+
 		inic := p.parseAssignment() // inicializaçao
 		p.parseSemicolon()
 		cond := p.parseBExpr() // condição
@@ -237,6 +275,12 @@ func (p *Parser) parseProgram() Node {
 func (p *Parser) parseBlock() Node {
 	if p.lexer.next.Type != "OPEN_BRACE" {
 		panic("[Parser] Expected '{' to start block")
+	}
+	p.lexer.selectNext()
+
+	// O "{" fecha a linha: "if x == 1 { }" numa única linha é erro.
+	if p.lexer.next.Type != "END" {
+		panic("[Parser] Expected end of line after '{'")
 	}
 	p.lexer.selectNext()
 

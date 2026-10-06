@@ -21,6 +21,7 @@ type Lexer struct {
 // Um identificador só vira token IDEN se não estiver nessa lista.
 var reservedWords = map[string]string{
 	"Println": "PRINT",
+	"Scanln":  "SCAN",
 	"const":   "CONST",
 	"for":     "FOR",
 	"if":      "IF",

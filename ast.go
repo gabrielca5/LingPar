@@ -194,6 +194,23 @@ func (f *For) Evaluate(st *SymbolTable) int {
 	return 0
 }
 
+// Scan - leitura de um inteiro da entrada padrão (Scanln()). Sem filhos.
+type Scan struct {
+	BaseNode
+}
+
+func NewScan() *Scan {
+	return &Scan{}
+}
+
+func (s *Scan) Evaluate(st *SymbolTable) int {
+	var value int
+	if _, err := fmt.Scan(&value); err != nil {
+		panic("[Semantic] Scanln expected an integer")
+	}
+	return value
+}
+
 // Print - nó de impressão (Println). 1 filho, sem retorno útil.
 type Print struct {
 	BaseNode
