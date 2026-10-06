@@ -49,6 +49,9 @@ func (p *Parser) parsePrimary() Node {
 		p.lexer.selectNext()
 		return node
 
+	case "IF":
+		return p.parseIfExpr()
+
 	case "SCAN":
 		p.lexer.selectNext()
 		if p.lexer.next.Type != "OPEN_PAR" {
@@ -64,6 +67,43 @@ func (p *Parser) parsePrimary() Node {
 	default:
 		panic("[Parser] Expected factor, got " + p.lexer.next.Type)
 	}
+}
+
+// parseIfExpr trata o "if" em posição de expressão. Cada ramo contém uma
+// expressão (não um bloco de statements) e os dois são obrigatórios, porque
+// o nó precisa devolver um valor.
+// IFEXPR = "if", BEXPRESSION, "{", BEXPRESSION, "}", "else", "{", BEXPRESSION, "}" ;
+func (p *Parser) parseIfExpr() Node {
+	p.lexer.selectNext()
+
+	condition := p.parseBExpr()
+	thenValue := p.parseBracedExpr()
+
+	if p.lexer.next.Type != "ELSE" {
+		panic("[Parser] Expected 'else' in if expression")
+	}
+	p.lexer.selectNext()
+
+	elseValue := p.parseBracedExpr()
+	return NewIfExpr(condition, thenValue, elseValue)
+}
+
+// parseBracedExpr lê "{ EXPRESSAO }" na mesma linha, usado pelos ramos do
+// if-expressão.
+func (p *Parser) parseBracedExpr() Node {
+	if p.lexer.next.Type != "OPEN_BRACE" {
+		panic("[Parser] Expected '{' in if expression")
+	}
+	p.lexer.selectNext()
+
+	value := p.parseBExpr()
+
+	if p.lexer.next.Type != "CLOSE_BRACE" {
+		panic("[Parser] Expected '}' in if expression")
+	}
+	p.lexer.selectNext()
+
+	return value
 }
 
 // parseTerm agora monta e retorna o Node correspondente ao diagrama TERM.

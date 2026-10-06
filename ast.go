@@ -171,6 +171,24 @@ func (ie *IfElse) Evaluate(st *SymbolTable) int {
 	return 0
 }
 
+// IfExpr - "if" em posição de expressão ("n = if c { 5 } else { 3 }").
+// 3 filhos: condição, valor do ramo verdadeiro e valor do ramo falso.
+// Diferente do If/IfElse, devolve um valor, então o else é obrigatório.
+type IfExpr struct {
+	BaseNode
+}
+
+func NewIfExpr(condition Node, thenValue Node, elseValue Node) *IfExpr {
+	return &IfExpr{BaseNode{Value: nil, Children: []Node{condition, thenValue, elseValue}}}
+}
+
+func (e *IfExpr) Evaluate(st *SymbolTable) int {
+	if e.Children[0].Evaluate(st) != 0 {
+		return e.Children[1].Evaluate(st)
+	}
+	return e.Children[2].Evaluate(st)
+}
+
 // For - laço condicional ("for BEXPR { ... }"). 2 filhos: a condição,
 // reavaliada a cada volta, e o Block do corpo.
 type For struct {
