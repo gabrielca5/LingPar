@@ -10,13 +10,17 @@ Repositório para a matéria de LingPar
 ## EBNF
 
 ```ebnf
-PROGR = { STMT } ;
-BLOCK = "{", "EOL", { STMT }, "}" ;
-STMT = [ "IDEN", "=", BEXPR | "CONST", "IDEN", "=", EXPR | "PRINT", "(", EXPR, ")" | "IF", BEXPR, BLOCK, [ "ELSE", BLOCK ] | "FOR", "IDEN", "=", BEXPR, "SEMI", BEXPR, "SEMI", "IDEN", "=", BEXPR, BLOCK ], "EOL" ;
-BEXPR = BTERM, { "OR", BTERM } ;
-BTERM = REXPR, { "AND", REXPR } ;
-REXPR = EXPR, { ( "EQ" | ">" | "<" ), EXPR } ;
-EXPR = TERM, { ( "+" | "-" | "^" ), TERM } ;
+PROGRAM = { STATEMENT } ;
+BLOCK = "{", "\n", { STATEMENT }, "}" ;
+STATEMENT = [ IDENTIFIER, "=", BOOLEXPRESSION | "const", IDENTIFIER, "=", EXPRESSION | "Println", "(", EXPRESSION, ")" | "if", BOOLEXPRESSION, BLOCK, [ "else", BLOCK ] | "for", IDENTIFIER, "=", BOOLEXPRESSION, ";", BOOLEXPRESSION, ";", IDENTIFIER, "=", BOOLEXPRESSION, BLOCK ], "\n" ;
+BOOLEXPRESSION = BOOLTERM, { "||", BOOLTERM } ;
+BOOLTERM = RELEXPRESSION, { "&&", RELEXPRESSION } ;
+RELEXPRESSION = EXPRESSION, { ( "==" | ">" | "<" ), EXPRESSION } ;
+EXPRESSION = TERM, { ( "+" | "-" | "^" ), TERM } ;
 TERM = FACTOR, { ( "*" | "/" ), FACTOR } ;
-FACTOR = "INT" | "IDEN" | ( "+" | "-" | "NOT" ), FACTOR | "(", BEXPR, ")" ;
+FACTOR = NUMBER | IDENTIFIER | ( "!" | "+" | "-" ), FACTOR | "(", BOOLEXPRESSION, ")" | "Scanln", "(", ")" ;
+IDENTIFIER = LETTER, { LETTER | DIGIT | "_" } ;
+NUMBER = DIGIT, { DIGIT } ;
+LETTER = "a" | "b" | "c" | "d" | "e" | "f" | "g" | "h" | "i" | "j" | "k" | "l" | "m" | "n" | "o" | "p" | "q" | "r" | "s" | "t" | "u" | "v" | "w" | "x" | "y" | "z" | "A" | "B" | "C" | "D" | "E" | "F" | "G" | "H" | "I" | "J" | "K" | "L" | "M" | "N" | "O" | "P" | "Q" | "R" | "S" | "T" | "U" | "V" | "W" | "X" | "Y" | "Z" ;
+DIGIT = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" ;
 ```
