@@ -12,12 +12,7 @@ Repositório para a matéria de LingPar
 ```ebnf
 PROGR = { STMT } ;
 BLOCK = "{", "EOL", { STMT }, "}" ;
-STMT = [ "IDEN", "=", BEXPR
-       | "CONST", "IDEN", "=", EXPR
-       | "PRINT", "(", EXPR, ")"
-       | "IF", BEXPR, BLOCK, [ "ELSE", BLOCK ]
-       | "FOR", "IDEN", "=", BEXPR, ";", BEXPR, ";", "IDEN", "=", BEXPR, BLOCK
-       ], "EOL" ;
+STMT = [ "IDEN", "=", BEXPR | "CONST", "IDEN", "=", EXPR | "PRINT", "(", EXPR, ")" | "IF", BEXPR, BLOCK, [ "ELSE", BLOCK ] | "FOR", "IDEN", "=", BEXPR, "SEMI", BEXPR, "SEMI", "IDEN", "=", BEXPR, BLOCK ], "EOL" ;
 BEXPR = BTERM, { "OR", BTERM } ;
 BTERM = REXPR, { "AND", REXPR } ;
 REXPR = EXPR, { ( "EQ" | ">" | "<" ), EXPR } ;
