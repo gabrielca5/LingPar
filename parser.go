@@ -229,8 +229,21 @@ func (p *Parser) parseStatement() Node {
 	case "FOR":
 		p.lexer.selectNext()
 
+		// "for (" pode abrir as três cláusulas entre parênteses ou apenas uma
+		// condição parentetizada; só o primeiro caso começa com atribuição.
+		parenthesized := false
+		if p.lexer.next.Type == "OPEN_PAR" {
+			saved := *p.lexer
+			p.lexer.selectNext()
+			if p.isAssignmentAhead() {
+				parenthesized = true
+			} else {
+				*p.lexer = saved
+			}
+		}
+
 		// Forma curta: "for CONDICAO { ... }", sem inicialização nem incremento.
-		if !p.isAssignmentAhead() {
+		if !parenthesized && !p.isAssignmentAhead() {
 			cond := p.parseBExpr()
 			return NewFor(NewNoOp(), cond, NewNoOp(), p.parseBlock())
 		}
@@ -241,6 +254,13 @@ func (p *Parser) parseStatement() Node {
 		p.parseSemicolon()
 
 		inc := p.parseAssignment() // incremento
+
+		if parenthesized {
+			if p.lexer.next.Type != "CLOSE_PAR" {
+				panic("[Parser] Expected ')' to close for clauses")
+			}
+			p.lexer.selectNext()
+		}
 
 		block := p.parseBlock() // bloco de código do for
 
