@@ -13,18 +13,17 @@ Repositório para a matéria de LingPar
 
 PROGRAM = { STATEMENT } ;
 BLOCK = "{", "\n", { STATEMENT }, "}" ;
-STATEMENT = (("Println", "(", BOOLEXPRESSION, ")") | VARDEC | ("for", BOOLEXPRESSION, BLOCK) | ("if", BOOLEXPRESSION, BLOCK, ("else", BLOCK) | ε) | (IDENTIFIER, "=", BOOLEXPRESSION) | BLOCK | ε), "\n" ;
-VARDEC = "var", IDENTIFIER, TYPE, ( "=", BOOLEXPRESSION | ε ) ;
-TYPE = "int" | "string" | "bool" ;
+STATEMENT = ("var", IDENTIFIER, TYPE, (ε | "=", BOOLEXPRESSION) | ("Println", "(", BOOLEXPRESSION, ")") | ("for", BOOLEXPRESSION, BLOCK) | ("if", BOOLEXPRESSION, BLOCK, (ε | "else", BLOCK) | ) | BLOCK | IDENTIFIER, "=", BOOLEXPRESSION | ε), "\n" ;
+TYPE = "string" | "int" | "bool" ;
 BOOLEXPRESSION = BOOLTERM, { "||", BOOLTERM } ;
 BOOLTERM = RELEXPRESSION, { "&&", RELEXPRESSION } ;
 RELEXPRESSION = EXPRESSION, { ( "==" | ">" | "<" ), EXPRESSION } ;
 EXPRESSION = TERM, { ( "+" | "-" ), TERM } ;
 TERM = FACTOR, { ( "*" | "/" ), FACTOR } ;
-FACTOR = NUMBER | STRING | BOOL | IDENTIFIER | ( "!" | "+" | "-" ), FACTOR | "(", BOOLEXPRESSION, ")" | "Scanln", "(", ")" ;
+FACTOR = NUMBER | BOOLEAN | STRING | IDENTIFIER | ( "!" | "+" | "-" ), FACTOR | "(", BOOLEXPRESSION, ")" | "Scanln", "(", ")" ;
 IDENTIFIER = LETTER, { LETTER | DIGIT | "_" } ;
-STRING = '"', { ... }, '"' ;
-BOOL = "true" | "false" ;
+STRING = '"', { "..." }, '"' ;
+BOOLEAN = "true" | "false" ;
 NUMBER = DIGIT, { DIGIT } ;
 LETTER = "a" | "b" | ... | "z" | "A" | "B" | ... | "Z" ;
 DIGIT = "0" | "1" | ... | "9" ;
