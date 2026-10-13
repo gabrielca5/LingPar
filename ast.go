@@ -63,17 +63,13 @@ func requireType(operator string, expected string, operands ...Variable) {
 	}
 }
 
-// truthy resolve uma condição de if/for. O tipo correto é bool; int é
-// aceito (!= 0) para manter compatibilidade com os programas antigos.
+// truthy resolve uma condição de if/for. A condição precisa ser bool:
+// "if 1+1" é erro de tipo, não verdade por valor diferente de zero.
 func truthy(v Variable, context string) bool {
-	switch value := v.Value.(type) {
-	case bool:
-		return value
-	case int:
-		return value != 0
-	default:
+	if v.Type != "bool" {
 		panic("[Semantic] Condition of '" + context + "' must be bool, got " + v.Type)
 	}
+	return v.Value.(bool)
 }
 
 // BinOp - Binary Operation. Contém 2 filhos.
