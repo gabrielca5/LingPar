@@ -1,0 +1,3 @@
+// Erro: atribuir string a variavel int
+var i int
+i = "texto"

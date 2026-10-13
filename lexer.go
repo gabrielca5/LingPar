@@ -26,6 +26,12 @@ var reservedWords = map[string]string{
 	"for":     "FOR",
 	"if":      "IF",
 	"else":    "ELSE",
+	"var":     "VAR",
+	"true":    "BOOL",
+	"false":   "BOOL",
+	"string":  "TYPE",
+	"int":     "TYPE",
+	"bool":    "TYPE",
 }
 
 // peek devolve o caractere n posições à frente, ou 0 se passar do fim.
@@ -117,6 +123,21 @@ func (l *Lexer) selectNext() {
 	case charAtual == '!': // NOT
 		l.pos++
 		l.next = Token{Type: "NOT", Value: "!"}
+	case charAtual == '"': // STR: todo o conteúdo entre aspas
+		l.pos++ // consome a aspa de abertura
+		start := l.pos
+		for l.pos < len(l.source) && l.source[l.pos] != '"' {
+			if l.source[l.pos] == '\n' {
+				panic(fmt.Sprintf("[Lexer] Unterminated string at position %d", start))
+			}
+			l.pos++
+		}
+		if l.pos >= len(l.source) {
+			panic(fmt.Sprintf("[Lexer] Unterminated string at position %d", start))
+		}
+		value := l.source[start:l.pos]
+		l.pos++ // consome a aspa de fechamento
+		l.next = Token{Type: "STR", Value: value}
 	case unicode.IsDigit(rune(charAtual)):
 		start := l.pos
 		for l.pos < len(l.source) && unicode.IsDigit(rune(l.source[l.pos])) {
@@ -134,7 +155,11 @@ func (l *Lexer) selectNext() {
 		}
 		word := l.source[start:l.pos]
 		if tokenType, isReserved := reservedWords[word]; isReserved {
-			l.next = Token{Type: tokenType, Value: word}
+			if tokenType == "BOOL" {
+				l.next = Token{Type: "BOOL", Value: word == "true"}
+			} else {
+				l.next = Token{Type: tokenType, Value: word}
+			}
 		} else {
 			l.next = Token{Type: "IDEN", Value: word}
 		}

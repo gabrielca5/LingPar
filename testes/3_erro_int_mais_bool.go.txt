@@ -1,0 +1,4 @@
+// Erro: soma de int com bool
+var i int = 1
+var b bool = true
+Println(i + b)

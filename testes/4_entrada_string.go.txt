@@ -1,0 +1,22 @@
+// Teste 4: if e while (for) usando uma string lida da entrada.
+// Entrada esperada: uma senha, depois nomes terminados por "fim".
+// Ex.: printf 'segredo\nana\nbeto\nfim\n' | ./LingPar.exe testes/4_entrada_string.go.txt
+
+var senha string = Scanln()
+
+if senha == "segredo" {
+	Println("acesso liberado")
+} else {
+	Println("acesso negado")
+}
+
+var nome string = Scanln()
+var total int
+
+for !(nome == "fim") {
+	Println("ola, " + nome)
+	total = total + 1
+	nome = Scanln()
+}
+
+Println("nomes lidos: " + total)

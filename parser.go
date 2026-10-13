@@ -44,6 +44,16 @@ func (p *Parser) parsePrimary() Node {
 		p.lexer.selectNext()
 		return node // Caso "Base" -> Início e parada
 
+	case "STR":
+		node := NewStrVal(p.lexer.next.Value.(string))
+		p.lexer.selectNext()
+		return node
+
+	case "BOOL":
+		node := NewBoolVal(p.lexer.next.Value.(bool))
+		p.lexer.selectNext()
+		return node
+
 	case "IDEN":
 		node := NewIdentifier(p.lexer.next.Value.(string))
 		p.lexer.selectNext()
@@ -145,6 +155,33 @@ func (p *Parser) parseAssignment() Node {
 	return NewAssignment(identifier, expression)
 }
 
+// parseVarDec trata a declaração de variável:
+// "var", IDENTIFIER, TYPE, ( "=", BOOLEXPRESSION | ε )
+// O tipo consumido fica no atributo Value do nó VarDec.
+func (p *Parser) parseVarDec() Node {
+	p.lexer.selectNext() // consome "var"
+
+	if p.lexer.next.Type != "IDEN" {
+		panic("[Parser] Expected identifier after 'var'")
+	}
+	identifier := NewIdentifier(p.lexer.next.Value.(string))
+	p.lexer.selectNext()
+
+	if p.lexer.next.Type != "TYPE" {
+		panic("[Parser] Expected type in variable declaration")
+	}
+	varType := p.lexer.next.Value.(string)
+	p.lexer.selectNext()
+
+	// Atribuição na declaração é opcional.
+	if p.lexer.next.Type != "ASSIGN" {
+		return NewVarDec(varType, identifier, nil)
+	}
+	p.lexer.selectNext()
+
+	return NewVarDec(varType, identifier, p.parseBExpr())
+}
+
 // isAssignmentAhead olha dois tokens à frente (IDEN seguido de "=") para
 // distinguir "for x = 0; ..." de "for x < 10 { ... }". O estado do lexer é
 // copiado e restaurado, já que ele só guarda posição e token atual.
@@ -209,6 +246,9 @@ func (p *Parser) parseStatement() Node {
 	case "IDEN":
 		return p.parseAssignment()
 
+	case "VAR":
+		return p.parseVarDec()
+
 	case "CONST":
 		p.lexer.selectNext()
 
@@ -224,7 +264,7 @@ func (p *Parser) parseStatement() Node {
 		}
 		p.lexer.selectNext()
 
-		expression := p.parseExpression()
+		expression := p.parseBExpr()
 		return NewConstDecl(identifier, expression)
 
 	case "PRINT":
@@ -235,7 +275,7 @@ func (p *Parser) parseStatement() Node {
 		}
 		p.lexer.selectNext()
 
-		expression := p.parseExpression()
+		expression := p.parseBExpr()
 
 		if p.lexer.next.Type != "CLOSE_PAR" {
 			panic("[Parser] Expected ')' to close Println")

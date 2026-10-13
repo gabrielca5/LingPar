@@ -1,0 +1,3 @@
+// Erro: comparar string com int
+var s string = "1"
+Println(s == 1)

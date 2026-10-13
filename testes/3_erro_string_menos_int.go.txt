@@ -1,0 +1,3 @@
+// Erro: subtracao com string
+var s string = "abc"
+Println(s - 1)

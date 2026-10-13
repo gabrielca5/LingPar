@@ -1,0 +1,45 @@
+// Teste 2: programas antigos (roteiros anteriores) continuam funcionando.
+// Unica mudanca necessaria: declarar as variaveis com "var".
+
+// define do pre-processador
+define DOBRO = 2
+
+var x int
+x = 0
+
+if !(x == 1) {
+	x = 5
+}
+Println(x)
+
+// if/else
+if x > 3 {
+	Println(1)
+} else {
+	Println(0)
+}
+
+// for completo: inicializacao; condicao; incremento
+var soma int
+var k int
+for k = 1; k < 6; k = k + 1 {
+	soma = soma + k
+}
+Println(soma)
+
+// for na forma curta
+var n int = 3
+for n > 0 {
+	Println(n)
+	n = n - 1
+}
+
+// operadores bitwise e unarios
+Println(6 ^ 3)
+Println(-x + 10)
+Println((2 + 3) * DOBRO)
+
+// bloco solto
+{
+	Println(x * DOBRO)
+}

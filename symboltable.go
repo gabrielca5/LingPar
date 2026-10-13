@@ -1,8 +1,11 @@
 package main
 
 // Variable é um wrapper para as características de uma variável.
+// Value agora é "any" (int, string ou bool) e Type guarda o tipo
+// declarado, usado pela checagem de tipos da etapa semântica.
 type Variable struct {
-	Value     int
+	Value     any
+	Type      string
 	Immutable bool
 }
 
@@ -24,28 +27,60 @@ func (st *SymbolTable) SetTable(table map[string]Variable) {
 	st.table = table
 }
 
-// Get retorna o valor de uma variável. Dispara erro semântico se ela
-// não existir na tabela.
-func (st *SymbolTable) Get(name string) int {
+// zeroValue devolve o valor inicial de uma variável declarada sem atribuição.
+func zeroValue(varType string) any {
+	switch varType {
+	case "int":
+		return 0
+	case "string":
+		return ""
+	case "bool":
+		return false
+	default:
+		panic("[Semantic] Unknown type '" + varType + "'")
+	}
+}
+
+// Get retorna a variável completa (valor + tipo). Dispara erro semântico
+// se ela não tiver sido declarada.
+func (st *SymbolTable) Get(name string) Variable {
 	variable, exists := st.table[name]
 	if !exists {
-		panic("[Semantic] Variable '" + name + "' does not exist")
+		panic("[Semantic] Variable '" + name + "' was not declared")
 	}
-	return variable.Value
+	return variable
 }
 
-// Set cria ou atualiza o valor de uma variável comum (atribuição "x = expr").
-// Dispara erro semântico se a variável já existir como imutável.
-func (st *SymbolTable) Set(name string, value int) {
-	if variable, exists := st.table[name]; exists && variable.Immutable {
+// CreateVariable declara uma variável, reservando espaço na tabela com o
+// valor zero do tipo. Dispara erro se ela já existir.
+func (st *SymbolTable) CreateVariable(name string, varType string) {
+	if _, exists := st.table[name]; exists {
+		panic("[Semantic] Variable '" + name + "' already declared")
+	}
+	st.table[name] = Variable{Value: zeroValue(varType), Type: varType, Immutable: false}
+}
+
+// Declare cria uma variável já com valor, inferindo o tipo da expressão.
+// Usado pelo "const x = expr", que declara e inicializa de uma vez.
+func (st *SymbolTable) Declare(name string, value Variable, immutable bool) {
+	if _, exists := st.table[name]; exists {
+		panic("[Semantic] Variable '" + name + "' already declared")
+	}
+	st.table[name] = Variable{Value: value.Value, Type: value.Type, Immutable: immutable}
+}
+
+// Set atualiza o valor de uma variável já declarada. Valida declaração
+// prévia, imutabilidade e compatibilidade de tipos.
+func (st *SymbolTable) Set(name string, value Variable) {
+	current, exists := st.table[name]
+	if !exists {
+		panic("[Semantic] Variable '" + name + "' was not declared")
+	}
+	if current.Immutable {
 		panic("[Semantic] Cannot change the value of '" + name + "': variable is immutable")
 	}
-	st.table[name] = Variable{Value: value, Immutable: false}
-}
-
-// Declare cria uma variável marcando se ela é imutável ("const x = expr").
-// Diferente de Set, não valida imutabilidade prévia: é usado apenas na
-// declaração, que já exige inicialização.
-func (st *SymbolTable) Declare(name string, value int, immutable bool) {
-	st.table[name] = Variable{Value: value, Immutable: immutable}
+	if current.Type != value.Type {
+		panic("[Semantic] Cannot assign " + value.Type + " to variable '" + name + "' of type " + current.Type)
+	}
+	st.table[name] = Variable{Value: value.Value, Type: current.Type, Immutable: false}
 }

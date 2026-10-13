@@ -1,0 +1,3 @@
+// Erro: variavel declarada duas vezes
+var x int
+var x string

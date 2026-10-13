@@ -1,0 +1,46 @@
+// Teste 1: variaveis de todos os tipos, com e sem atribuicao na declaracao
+
+var i int = 10
+var s string = "ola"
+var b bool = true
+
+var zeroInt int
+var zeroStr string
+var zeroBool bool
+
+Println(i)
+Println(s)
+Println(b)
+Println(zeroInt)
+Println(zeroStr)
+Println(zeroBool)
+
+// aritmetica com int
+Println(i * 2 + 1)
+
+// concatenacao: string + qualquer coisa vira string
+Println(s + " mundo")
+Println("i vale " + i)
+Println("b vale " + b)
+
+// comparacao de strings e de bool
+Println(s == "ola")
+Println(s < "pera")
+Println(b == false)
+
+// logicos exigem bool
+Println(b && i > 5)
+Println(b || false)
+Println(!b)
+
+// atribuicao posterior respeita o tipo declarado
+s = s + "!"
+Println(s)
+b = i == 10
+Println(b)
+
+// const continua funcionando, com tipo inferido
+const limite = 3
+Println(limite)
+const nome = "LingPar"
+Println(nome + " v3")

@@ -1,0 +1,5 @@
+// Erro: if com condicao string
+var s string = "sim"
+if s {
+	Println(1)
+}
