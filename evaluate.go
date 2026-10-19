@@ -1,0 +1,277 @@
+package main
+
+import (
+	"bufio"
+	"fmt"
+	"os"
+	"strconv"
+)
+
+// evaluate.go concentra a passada de interpretação: todo método Evaluate
+// e os helpers de tipo usados pela checagem semântica.
+// A estrutura dos nós fica em ast.go; o Generate em codegen.go.
+
+// ============================================================
+// Helpers
+// ============================================================
+
+func intVar(value int) Variable    { return Variable{Value: value, Type: "int"} }
+func strVar(value string) Variable { return Variable{Value: value, Type: "string"} }
+func boolVar(value bool) Variable  { return Variable{Value: value, Type: "bool"} }
+
+// nameOf extrai o nome do Identifier à esquerda de uma atribuição/declaração.
+func nameOf(node Node, context string) string {
+	target, ok := node.(Named)
+	if !ok {
+		panic("[Semantic] Left side of " + context + " is not a variable")
+	}
+	return target.Name()
+}
+
+// asString converte qualquer Variable para texto (concatenação e Println).
+func asString(v Variable) string {
+	switch value := v.Value.(type) {
+	case int:
+		return strconv.Itoa(value)
+	case string:
+		return value
+	case bool:
+		return strconv.FormatBool(value)
+	default:
+		panic("[Semantic] Value of unknown type")
+	}
+}
+
+// requireType garante que os operandos têm o tipo esperado pelo operador.
+func requireType(operator string, expected string, operands ...Variable) {
+	for _, operand := range operands {
+		if operand.Type != expected {
+			panic("[Semantic] Operator '" + operator + "' expects " + expected + ", got " + operand.Type)
+		}
+	}
+}
+
+// truthy resolve a condição de if/for, que precisa ser bool.
+func truthy(v Variable, context string) bool {
+	if v.Type != "bool" {
+		panic("[Semantic] Condition of '" + context + "' must be bool, got " + v.Type)
+	}
+	return v.Value.(bool)
+}
+
+// ============================================================
+// BaseNode
+// ============================================================
+
+func (b *BaseNode) Evaluate(st *SymbolTable) Variable { // ------------- BaseNode
+	panic("[BaseNode] Evaluate not implemented for this node")
+}
+
+// ============================================================
+// Valores
+// ============================================================
+
+func (i *IntVal) Evaluate(st *SymbolTable) Variable { // --------------- IntVal
+	return intVar(i.Value.(int))
+}
+
+func (s *StrVal) Evaluate(st *SymbolTable) Variable { // --------------- StrVal
+	return strVar(s.Value.(string))
+}
+
+func (b *BoolVal) Evaluate(st *SymbolTable) Variable { // -------------- BoolVal
+	return boolVar(b.Value.(bool))
+}
+
+func (i *Identifier) Evaluate(st *SymbolTable) Variable { // ----------- Identifier
+	return st.Get(i.Value.(string))
+}
+
+var stdin = bufio.NewScanner(os.Stdin)
+
+// Scan vira int quando o texto lido é numérico, string caso contrário.
+func (s *Scan) Evaluate(st *SymbolTable) Variable { // ----------------- Scan
+	if !stdin.Scan() {
+		panic("[Semantic] Scanln expected a value")
+	}
+	text := stdin.Text()
+	if value, err := strconv.Atoi(text); err == nil {
+		return intVar(value)
+	}
+	return strVar(text)
+}
+
+// ============================================================
+// Operadores
+// ============================================================
+
+func (u *UnOp) Evaluate(st *SymbolTable) Variable { // ----------------- UnOp
+	value := u.Children[0].Evaluate(st)
+
+	switch u.Value.(string) {
+	case "PLUS":
+		requireType("+", "int", value)
+		return value
+	case "MINUS":
+		requireType("-", "int", value)
+		return intVar(-value.Value.(int))
+	case "NOT":
+		requireType("!", "bool", value)
+		return boolVar(!value.Value.(bool))
+	default:
+		panic("[UnOp] Unknown operator: " + u.Value.(string))
+	}
+}
+
+func (b *BinOp) Evaluate(st *SymbolTable) Variable { // ---------------- BinOp
+	left := b.Children[0].Evaluate(st)
+	right := b.Children[1].Evaluate(st)
+	operator := b.Value.(string)
+
+	switch operator {
+
+	// Relacionais: operandos do mesmo tipo, resultado bool.
+	case "EQ", "LT", "GT":
+		return compare(operator, left, right)
+
+	// PLUS: soma de inteiros ou concatenação se algum lado for string.
+	case "PLUS":
+		if left.Type == "string" || right.Type == "string" {
+			return strVar(asString(left) + asString(right))
+		}
+		requireType("+", "int", left, right)
+		return intVar(left.Value.(int) + right.Value.(int))
+
+	// Aritméticos e bitwise.
+	case "MINUS":
+		requireType("-", "int", left, right)
+		return intVar(left.Value.(int) - right.Value.(int))
+	case "MULT":
+		requireType("*", "int", left, right)
+		return intVar(left.Value.(int) * right.Value.(int))
+	case "DIV":
+		requireType("/", "int", left, right)
+		if right.Value.(int) == 0 {
+			panic("[Semantic] Division by zero")
+		}
+		return intVar(left.Value.(int) / right.Value.(int))
+	case "XOR":
+		requireType("^", "int", left, right)
+		return intVar(left.Value.(int) ^ right.Value.(int))
+
+	// Lógicos: bool -> bool.
+	case "AND":
+		requireType("&&", "bool", left, right)
+		return boolVar(left.Value.(bool) && right.Value.(bool))
+	case "OR":
+		requireType("||", "bool", left, right)
+		return boolVar(left.Value.(bool) || right.Value.(bool))
+
+	default:
+		panic("[BinOp] Unknown operator: " + operator)
+	}
+}
+
+// compare trata EQ, LT e GT do BinOp. int e string aceitam os três;
+// bool só aceita igualdade.
+func compare(operator string, left Variable, right Variable) Variable {
+	if left.Type != right.Type {
+		panic("[Semantic] Cannot compare " + left.Type + " with " + right.Type)
+	}
+	switch left.Type {
+	case "int":
+		return boolVar(ordered(operator, left.Value.(int), right.Value.(int)))
+	case "string":
+		return boolVar(ordered(operator, left.Value.(string), right.Value.(string)))
+	default: // bool: só igualdade
+		if operator != "EQ" {
+			panic("[Semantic] Operator '" + operator + "' is not defined for bool")
+		}
+		return boolVar(left.Value.(bool) == right.Value.(bool))
+	}
+}
+
+// ordered aplica EQ / LT / GT a qualquer tipo ordenável.
+func ordered[T int | string](operator string, l T, r T) bool {
+	switch operator {
+	case "EQ":
+		return l == r
+	case "LT":
+		return l < r
+	default:
+		return l > r
+	}
+}
+
+// ============================================================
+// Declarações e atribuição
+// ============================================================
+
+func (v *VarDec) Evaluate(st *SymbolTable) Variable { // --------------- VarDec
+	name := nameOf(v.Children[0], "variable declaration")
+	st.CreateVariable(name, v.Value.(string))
+	if len(v.Children) > 1 {
+		st.Set(name, v.Children[1].Evaluate(st))
+	}
+	return Variable{}
+}
+
+func (c *ConstDecl) Evaluate(st *SymbolTable) Variable { // ------------ ConstDecl
+	name := nameOf(c.Children[0], "const declaration")
+	st.Declare(name, c.Children[1].Evaluate(st), true)
+	return Variable{}
+}
+
+func (a *Assignment) Evaluate(st *SymbolTable) Variable { // ----------- Assignment
+	st.Set(nameOf(a.Children[0], "assignment"), a.Children[1].Evaluate(st))
+	return Variable{}
+}
+
+// ============================================================
+// Comandos
+// ============================================================
+
+func (p *Print) Evaluate(st *SymbolTable) Variable { // ---------------- Print
+	fmt.Println(asString(p.Children[0].Evaluate(st)))
+	return Variable{}
+}
+
+func (n *NoOp) Evaluate(st *SymbolTable) Variable { // ----------------- NoOp
+	return Variable{}
+}
+
+// ============================================================
+// Controle de fluxo
+// ============================================================
+
+func (i *If) Evaluate(st *SymbolTable) Variable { // ------------------- If
+	if truthy(i.Children[0].Evaluate(st), "if") {
+		i.Children[1].Evaluate(st)
+	}
+	return Variable{}
+}
+
+func (ie *IfElse) Evaluate(st *SymbolTable) Variable { // -------------- IfElse
+	if truthy(ie.Children[0].Evaluate(st), "if") {
+		ie.Children[1].Evaluate(st)
+	} else {
+		ie.Children[2].Evaluate(st)
+	}
+	return Variable{}
+}
+
+func (f *For) Evaluate(st *SymbolTable) Variable { // ------------------ For
+	f.Children[0].Evaluate(st)
+	for truthy(f.Children[1].Evaluate(st), "for") {
+		f.Children[3].Evaluate(st)
+		f.Children[2].Evaluate(st)
+	}
+	return Variable{}
+}
+
+func (b *Block) Evaluate(st *SymbolTable) Variable { // ---------------- Block
+	for _, child := range b.Children {
+		child.Evaluate(st)
+	}
+	return Variable{}
+}

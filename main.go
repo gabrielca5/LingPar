@@ -3,6 +3,8 @@ package main
 import (
 	"fmt"
 	"os"
+	"path/filepath"
+	"strings"
 )
 
 // Run monta o Lexer e o Parser, e devolve a raiz da AST (um Block).
@@ -23,6 +25,7 @@ func Run(source string) Node {
 }
 
 func main() {
+
 	if len(os.Args) < 2 {
 		fmt.Println("Uso: main <arquivo>")
 		os.Exit(1)
@@ -32,16 +35,17 @@ func main() {
 	if err != nil {
 		panic("[IO] Could not read file: " + err.Error())
 	}
+	path := os.Args[1]
 
 	// Garante quebra de linha final, para que a última instrução
 	// também seja fechada por um token END.
-	code := string(content) + "\n"
+	source := string(content) + "\n"
 
 	prepro := PrePro{}
-	filtered := prepro.Filter(code)
+	filtered := prepro.Filter(source)
 
 	root := Run(filtered)
 
-	st := NewSymbolTable()
-	root.Evaluate(st)
+	root.Generate(NewSymbolTable())
+	code.Dump(strings.TrimSuffix(path, filepath.Ext(path)) + ".asm")
 }

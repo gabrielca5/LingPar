@@ -17,6 +17,10 @@ type Lexer struct {
 	next   Token
 }
 
+// ============================================================
+// Tabelas de tokens
+// ============================================================
+
 // reservedWords mapeia palavras reservadas para o tipo de Token correto.
 // Um identificador só vira token IDEN se não estiver nessa lista.
 var reservedWords = map[string]string{
@@ -34,6 +38,30 @@ var reservedWords = map[string]string{
 	"bool":    "TYPE",
 }
 
+// singleCharTokens mapeia os tokens de 1 caractere que não dependem do
+// caractere seguinte. Os de 2 caracteres ("==", "&&", "||") e os de
+// tamanho variável (números, strings, identificadores) ficam no switch.
+var singleCharTokens = map[byte]string{
+	'\n': "END",       // quebras de linha são significativas (fim de instrução)
+	';':  "SEMICOLON", // separador do for completo
+	'+':  "PLUS",
+	'-':  "MINUS",
+	'*':  "MULT",
+	'/':  "DIV",
+	'^':  "XOR",
+	'<':  "LT",
+	'>':  "GT",
+	'!':  "NOT",
+	'(':  "OPEN_PAR",
+	')':  "CLOSE_PAR",
+	'{':  "OPEN_BRACE",
+	'}':  "CLOSE_BRACE",
+}
+
+// ============================================================
+// Lexer
+// ============================================================
+
 // peek devolve o caractere n posições à frente, ou 0 se passar do fim.
 // Permite decidir entre tokens de 1 e 2 caracteres ("=" vs "==").
 func (l *Lexer) peek(n int) byte {
@@ -43,130 +71,112 @@ func (l *Lexer) peek(n int) byte {
 	return l.source[l.pos+n]
 }
 
-// Função de selecionar proximo, dentro da estrutura Lexer
+// selectNext lê o próximo token do código e o guarda em l.next.
 func (l *Lexer) selectNext() {
-	// Limpa espaços e tabs em branco do inicio (quebras de linha SÃO significativas agora)
+	// Pula espaços e tabs (quebras de linha NÃO: viram o token END).
 	for l.pos < len(l.source) && (l.source[l.pos] == ' ' || l.source[l.pos] == '\t') {
 		l.pos++
 	}
 	if l.pos >= len(l.source) {
 		l.next = Token{Type: "EOF", Value: ""}
-		return // Final do Arquivo
+		return
 	}
-	charAtual := l.source[l.pos]
-	switch {
-	case charAtual == '\n': // END (fim de instrução)
+
+	char := l.source[l.pos]
+
+	if tokenType, ok := singleCharTokens[char]; ok {
 		l.pos++
-		l.next = Token{Type: "END", Value: "\n"}
+		l.next = Token{Type: tokenType, Value: string(char)}
+		return
+	}
+
+	switch {
 	// Regra do casamento mais longo: "==" tem que ser testado antes de "=",
 	// senão o lexer emite ASSIGN e deixa um "=" solto para trás.
-	case charAtual == '=':
-		if l.peek(1) == '=' { // EQ
+	case char == '=':
+		if l.peek(1) == '=' {
 			l.pos += 2
 			l.next = Token{Type: "EQ", Value: "=="}
-		} else { // ASSIGN
+		} else {
 			l.pos++
 			l.next = Token{Type: "ASSIGN", Value: "="}
 		}
-	// "||" e "&&" só existem em par: um "|" sozinho não é token nenhum.
-	case charAtual == '|': // OR
-		if l.peek(1) != '|' {
-			panic(fmt.Sprintf("[Lexer] Expected '||' at position %d", l.pos))
-		}
-		l.pos += 2
-		l.next = Token{Type: "OR", Value: "||"}
-	case charAtual == '&': // AND
-		if l.peek(1) != '&' {
-			panic(fmt.Sprintf("[Lexer] Expected '&&' at position %d", l.pos))
-		}
-		l.pos += 2
-		l.next = Token{Type: "AND", Value: "&&"}
-	case charAtual == '^': // XOR
-		l.pos++
-		l.next = Token{Type: "XOR", Value: "^"}
-	case charAtual == '+': // PLUS
-		l.pos++
-		l.next = Token{Type: "PLUS", Value: "+"}
-	case charAtual == '-': // MINUS
-		l.pos++
-		l.next = Token{Type: "MINUS", Value: "-"}
-	case charAtual == '*': // MULTI
-		l.pos++
-		l.next = Token{Type: "MULT", Value: "*"}
-	case charAtual == '/': // DIV
-		l.pos++
-		l.next = Token{Type: "DIV", Value: "/"}
-	case charAtual == '(': // ABRE PAR
-		l.pos++
-		l.next = Token{Type: "OPEN_PAR", Value: "("}
-	case charAtual == ')': // FECHA PAR
-		l.pos++
-		l.next = Token{Type: "CLOSE_PAR", Value: ")"}
-	case charAtual == '{': // ABRE CHAVE (corpo do for)
-		l.pos++
-		l.next = Token{Type: "OPEN_BRACE", Value: "{"}
-	case charAtual == '}': // FECHA CHAVE
-		l.pos++
-		l.next = Token{Type: "CLOSE_BRACE", Value: "}"}
-	case charAtual == '<': // LT
-		l.pos++
-		l.next = Token{Type: "LT", Value: "<"}
-	case charAtual == '>': // GT
-		l.pos++
-		l.next = Token{Type: "GT", Value: ">"}
-	case charAtual == '&': // AND
-		l.pos++
-		l.next = Token{Type: "AND", Value: "&&"}
-	case charAtual == '|': // OR
-		l.pos++
-		l.next = Token{Type: "OR", Value: "||"}
-	case charAtual == '!': // NOT
-		l.pos++
-		l.next = Token{Type: "NOT", Value: "!"}
-	case charAtual == '"': // STR: todo o conteúdo entre aspas
-		l.pos++ // consome a aspa de abertura
-		start := l.pos
-		for l.pos < len(l.source) && l.source[l.pos] != '"' {
-			if l.source[l.pos] == '\n' {
-				panic(fmt.Sprintf("[Lexer] Unterminated string at position %d", start))
-			}
-			l.pos++
-		}
-		if l.pos >= len(l.source) {
-			panic(fmt.Sprintf("[Lexer] Unterminated string at position %d", start))
-		}
-		value := l.source[start:l.pos]
-		l.pos++ // consome a aspa de fechamento
-		l.next = Token{Type: "STR", Value: value}
-	case unicode.IsDigit(rune(charAtual)):
-		start := l.pos
-		for l.pos < len(l.source) && unicode.IsDigit(rune(l.source[l.pos])) {
-			l.pos++
-		}
-		value, _ := strconv.Atoi(string(l.source[start:l.pos]))
-		l.next = Token{Type: "INT", Value: value}
-	case unicode.IsLetter(rune(charAtual)):
-		start := l.pos
-		for l.pos < len(l.source) &&
-			(unicode.IsLetter(rune(l.source[l.pos])) ||
-				unicode.IsDigit(rune(l.source[l.pos])) ||
-				l.source[l.pos] == '_') {
-			l.pos++
-		}
-		word := l.source[start:l.pos]
-		if tokenType, isReserved := reservedWords[word]; isReserved {
-			if tokenType == "BOOL" {
-				l.next = Token{Type: "BOOL", Value: word == "true"}
-			} else {
-				l.next = Token{Type: tokenType, Value: word}
-			}
-		} else {
-			l.next = Token{Type: "IDEN", Value: word}
-		}
-	case charAtual == ';': // END (fim de instrução)
-		l.pos++
-		l.next = Token{Type: "SEMICOLON", Value: ";"}
+
+	// "||" e "&&" só existem em par: um "|" ou "&" sozinho não é token nenhum.
+	case char == '|':
+		l.readPair('|', "OR")
+	case char == '&':
+		l.readPair('&', "AND")
+
+	case char == '"':
+		l.readString()
+	case unicode.IsDigit(rune(char)):
+		l.readNumber()
+	case unicode.IsLetter(rune(char)):
+		l.readWord()
+
 	default:
 		panic(fmt.Sprintf("[Lexer] Unknown character at position %d", l.pos))
+	}
+}
+
+// readPair consome um operador de 2 caracteres iguais ("||", "&&").
+func (l *Lexer) readPair(char byte, tokenType string) {
+	pair := string([]byte{char, char})
+	if l.peek(1) != char {
+		panic(fmt.Sprintf("[Lexer] Expected '%s' at position %d", pair, l.pos))
+	}
+	l.pos += 2
+	l.next = Token{Type: tokenType, Value: pair}
+}
+
+// readString consome todo o conteúdo entre aspas (STR), sem quebras de linha.
+func (l *Lexer) readString() {
+	l.pos++ // consome a aspa de abertura
+	start := l.pos
+	for l.pos < len(l.source) && l.source[l.pos] != '"' {
+		if l.source[l.pos] == '\n' {
+			panic(fmt.Sprintf("[Lexer] Unterminated string at position %d", start))
+		}
+		l.pos++
+	}
+	if l.pos >= len(l.source) {
+		panic(fmt.Sprintf("[Lexer] Unterminated string at position %d", start))
+	}
+	value := l.source[start:l.pos]
+	l.pos++ // consome a aspa de fechamento
+	l.next = Token{Type: "STR", Value: value}
+}
+
+// readNumber consome uma sequência de dígitos (INT).
+func (l *Lexer) readNumber() {
+	start := l.pos
+	for l.pos < len(l.source) && unicode.IsDigit(rune(l.source[l.pos])) {
+		l.pos++
+	}
+	value, _ := strconv.Atoi(l.source[start:l.pos])
+	l.next = Token{Type: "INT", Value: value}
+}
+
+// readWord consome letra seguida de letras, dígitos ou "_": vira palavra
+// reservada (inclusive BOOL e TYPE) ou IDEN.
+func (l *Lexer) readWord() {
+	start := l.pos
+	for l.pos < len(l.source) &&
+		(unicode.IsLetter(rune(l.source[l.pos])) ||
+			unicode.IsDigit(rune(l.source[l.pos])) ||
+			l.source[l.pos] == '_') {
+		l.pos++
+	}
+	word := l.source[start:l.pos]
+
+	tokenType, isReserved := reservedWords[word]
+	switch {
+	case !isReserved:
+		l.next = Token{Type: "IDEN", Value: word}
+	case tokenType == "BOOL":
+		l.next = Token{Type: "BOOL", Value: word == "true"}
+	default:
+		l.next = Token{Type: tokenType, Value: word}
 	}
 }

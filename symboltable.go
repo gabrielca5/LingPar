@@ -7,11 +7,23 @@ type Variable struct {
 	Value     any
 	Type      string
 	Immutable bool
+	Shift     int // deslocamento da variável na pilha (para o código assembly)
 }
 
 // SymbolTable armazena as variáveis do programa em execução.
 type SymbolTable struct {
 	table map[string]Variable
+	shift int // deslocamento atual da pilha (para o código assembly)
+}
+
+func (st *SymbolTable) NextShift() int {
+	st.shift += 4 // cada variável ocupa 4 bytes na pilha
+	return st.shift
+}
+
+// CurrentShift devolve quanto da pilha já foi usado, sem alterar nada.
+func (st *SymbolTable) CurrentShift() int {
+	return st.shift
 }
 
 func NewSymbolTable() *SymbolTable {
@@ -57,7 +69,7 @@ func (st *SymbolTable) CreateVariable(name string, varType string) {
 	if _, exists := st.table[name]; exists {
 		panic("[Semantic] Variable '" + name + "' already declared")
 	}
-	st.table[name] = Variable{Value: zeroValue(varType), Type: varType, Immutable: false}
+	st.table[name] = Variable{Value: zeroValue(varType), Type: varType, Immutable: false, Shift: st.NextShift()}
 }
 
 // Declare cria uma variável já com valor, inferindo o tipo da expressão.
@@ -66,7 +78,7 @@ func (st *SymbolTable) Declare(name string, value Variable, immutable bool) {
 	if _, exists := st.table[name]; exists {
 		panic("[Semantic] Variable '" + name + "' already declared")
 	}
-	st.table[name] = Variable{Value: value.Value, Type: value.Type, Immutable: immutable}
+	st.table[name] = Variable{Value: value.Value, Type: value.Type, Immutable: immutable, Shift: st.NextShift()}
 }
 
 // Set atualiza o valor de uma variável já declarada. Valida declaração
@@ -82,5 +94,6 @@ func (st *SymbolTable) Set(name string, value Variable) {
 	if current.Type != value.Type {
 		panic("[Semantic] Cannot assign " + value.Type + " to variable '" + name + "' of type " + current.Type)
 	}
-	st.table[name] = Variable{Value: value.Value, Type: current.Type, Immutable: false}
+	current.Value = value.Value
+	st.table[name] = current
 }

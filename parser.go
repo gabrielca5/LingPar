@@ -1,345 +1,288 @@
 package main
 
+// Parser de descida recursiva. As funções seguem a ordem da gramática
+// (docs/relatorio.md): estrutura → comandos → expressões, da menor para a
+// maior precedência.
 type Parser struct {
 	lexer *Lexer
 }
 
-// parseFactor agora monta e retorna o Node correspondente ao diagrama FACTOR.
-// Trata os unários (+ / -), que têm a menor precedência deste nível.
-func (p *Parser) parseFactor() Node {
-	switch p.lexer.next.Type {
+// ============================================================
+// Helpers
+// ============================================================
 
-	case "PLUS":
-		p.lexer.selectNext()
-		return NewUnOp("PLUS", p.parseFactor())
-
-	case "MINUS":
-		p.lexer.selectNext()
-		return NewUnOp("MINUS", p.parseFactor())
-	case "NOT":
-		p.lexer.selectNext()
-		return NewUnOp("NOT", p.parseFactor())
-
-	default:
-		return p.parsePrimary()
-	}
+// is diz se o próximo token é do tipo informado.
+func (p *Parser) is(tokenType string) bool {
+	return p.lexer.next.Type == tokenType
 }
 
-// parsePrimary trata o nível de maior precedência: parênteses, valores
-// INT e agora também identificadores (variáveis).
-func (p *Parser) parsePrimary() Node {
-	switch p.lexer.next.Type {
-
-	case "OPEN_PAR":
-		p.lexer.selectNext()
-		node := p.parseBExpr()
-		if p.lexer.next.Type != "CLOSE_PAR" {
-			panic("[Parser] Expected closing par")
-		}
-		p.lexer.selectNext()
-		return node
-
-	case "INT":
-		node := NewIntVal(p.lexer.next.Value.(int))
-		p.lexer.selectNext()
-		return node // Caso "Base" -> Início e parada
-
-	case "STR":
-		node := NewStrVal(p.lexer.next.Value.(string))
-		p.lexer.selectNext()
-		return node
-
-	case "BOOL":
-		node := NewBoolVal(p.lexer.next.Value.(bool))
-		p.lexer.selectNext()
-		return node
-
-	case "IDEN":
-		node := NewIdentifier(p.lexer.next.Value.(string))
-		p.lexer.selectNext()
-		return node
-
-	case "SCAN":
-		p.lexer.selectNext()
-		if p.lexer.next.Type != "OPEN_PAR" {
-			panic("[Parser] Expected '(' after Scanln")
-		}
-		p.lexer.selectNext()
-		if p.lexer.next.Type != "CLOSE_PAR" {
-			panic("[Parser] Expected ')' to close Scanln")
-		}
-		p.lexer.selectNext()
-		return NewScan()
-
-	default:
-		panic("[Parser] Expected factor, got " + p.lexer.next.Type)
-	}
-}
-
-// parseTerm agora monta e retorna o Node correspondente ao diagrama TERM.
-func (p *Parser) parseTerm() Node {
-	result := p.parseFactor()
-
-	for p.lexer.next.Type == "MULT" || p.lexer.next.Type == "DIV" {
-		operator := p.lexer.next.Type
-		p.lexer.selectNext()
-		right := p.parseFactor()
-		result = NewBinOp(operator, result, right)
-	}
-
-	return result
-}
-
-// parseExpression agora monta e retorna o Node correspondente ao diagrama EXPRESSION.
-func (p *Parser) parseExpression() Node {
-	result := p.parseTerm()
-
-	for p.lexer.next.Type == "PLUS" || p.lexer.next.Type == "MINUS" || p.lexer.next.Type == "XOR" {
-		operator := p.lexer.next.Type
-		p.lexer.selectNext()
-		right := p.parseTerm()
-		result = NewBinOp(operator, result, right)
-	}
-
-	return result
-}
-
-// BEXPR = (BTERM | or );
-func (p *Parser) parseBExpr() Node {
-	result := p.parseBTerm()
-	for p.lexer.next.Type == "OR" {
-		operator := p.lexer.next.Type
-		p.lexer.selectNext()
-		right := p.parseBTerm()
-		result = NewBinOp(operator, result, right)
-	}
-	return result
-}
-func (p *Parser) parseBTerm() Node {
-	result := p.parseRexpr()
-	for p.lexer.next.Type == "AND" {
-		operator := p.lexer.next.Type
-		p.lexer.selectNext()
-		right := p.parseRexpr()
-		result = NewBinOp(operator, result, right)
-	}
-	return result
-}
-func (p *Parser) parseRexpr() Node {
-	result := p.parseExpression()
-	for p.lexer.next.Type == "EQ" || p.lexer.next.Type == "LT" || p.lexer.next.Type == "GT" {
-		operator := p.lexer.next.Type
-		p.lexer.selectNext()
-		right := p.parseExpression()
-		result = NewBinOp(operator, result, right)
-
-	}
-	return result
-}
-func (p *Parser) parseAssignment() Node {
-	if p.lexer.next.Type != "IDEN" {
-		panic("[Parser] Expected identifier in assignment")
-	}
-
-	name := p.lexer.next.Value.(string)
-	identifier := NewIdentifier(name)
-	p.lexer.selectNext()
-
-	if p.lexer.next.Type != "ASSIGN" {
-		panic("[Parser] Expected '=' in assignment")
-	}
-
-	p.lexer.selectNext()
-
-	expression := p.parseBExpr()
-	return NewAssignment(identifier, expression)
-}
-
-// parseVarDec trata a declaração de variável:
-// "var", IDENTIFIER, TYPE, ( "=", BOOLEXPRESSION | ε )
-// O tipo consumido fica no atributo Value do nó VarDec.
-func (p *Parser) parseVarDec() Node {
-	p.lexer.selectNext() // consome "var"
-
-	if p.lexer.next.Type != "IDEN" {
-		panic("[Parser] Expected identifier after 'var'")
-	}
-	identifier := NewIdentifier(p.lexer.next.Value.(string))
-	p.lexer.selectNext()
-
-	if p.lexer.next.Type != "TYPE" {
-		panic("[Parser] Expected type in variable declaration")
-	}
-	varType := p.lexer.next.Value.(string)
-	p.lexer.selectNext()
-
-	// Atribuição na declaração é opcional.
-	if p.lexer.next.Type != "ASSIGN" {
-		return NewVarDec(varType, identifier, nil)
+// expect exige que o próximo token seja do tipo informado e o consome.
+// Caso contrário, dispara erro sintático com a mensagem dada.
+func (p *Parser) expect(tokenType string, message string) {
+	if !p.is(tokenType) {
+		panic("[Parser] " + message)
 	}
 	p.lexer.selectNext()
-
-	return NewVarDec(varType, identifier, p.parseBExpr())
 }
 
 // isAssignmentAhead olha dois tokens à frente (IDEN seguido de "=") para
 // distinguir "for x = 0; ..." de "for x < 10 { ... }". O estado do lexer é
 // copiado e restaurado, já que ele só guarda posição e token atual.
 func (p *Parser) isAssignmentAhead() bool {
-	if p.lexer.next.Type != "IDEN" {
+	if !p.is("IDEN") {
 		return false
 	}
 	saved := *p.lexer
 	p.lexer.selectNext()
-	isAssign := p.lexer.next.Type == "ASSIGN"
+	isAssign := p.is("ASSIGN")
 	*p.lexer = saved
 	return isAssign
 }
 
-func (p *Parser) parseSemicolon() {
-	if p.lexer.next.Type != "SEMICOLON" {
-		panic("[Parser] Expected ';' after for initialization")
+// parseIdentifier consome um IDEN e devolve o nó Identifier.
+func (p *Parser) parseIdentifier(message string) *Identifier {
+	if !p.is("IDEN") {
+		panic("[Parser] " + message)
 	}
+	identifier := NewIdentifier(p.lexer.next.Value.(string))
 	p.lexer.selectNext()
+	return identifier
 }
 
-// parseStatement trata uma única instrução: atribuição, print ou linha vazia.
-// STATEMENT = ( ε | ASSIGNMENT | PRINT ), EOL ;
+// ============================================================
+// Estrutura
+// ============================================================
+
+// PROGRAM = { STATEMENT, END } ;
+func (p *Parser) parseProgram() Node {
+	block := NewBlock()
+
+	for !p.is("EOF") {
+		block.AddChild(p.parseStatement())
+		p.expect("END", "Expected end of line")
+	}
+
+	return block
+}
+
+// BLOCK = "{", END, { STATEMENT, END }, "}" ;
+func (p *Parser) parseBlock() Node {
+	p.expect("OPEN_BRACE", "Expected '{' to start block")
+	// O "{" fecha a linha: "if x == 1 { }" numa única linha é erro.
+	p.expect("END", "Expected end of line after '{'")
+
+	block := NewBlock()
+
+	for !p.is("CLOSE_BRACE") {
+		block.AddChild(p.parseStatement())
+		p.expect("END", "Expected end of line in block")
+	}
+
+	p.expect("CLOSE_BRACE", "Expected '}' to close block")
+	return block
+}
+
+// STATEMENT = ε | ASSIGNMENT | VARDEC | CONSTDEC | PRINT | IF | FOR | BLOCK ;
 func (p *Parser) parseStatement() Node {
 	switch p.lexer.next.Type {
-
-	case "IF":
-		p.lexer.selectNext()
-		condition := p.parseBExpr()
-		block := p.parseBlock()
-		// else opcional
-		if p.lexer.next.Type == "ELSE" {
-			p.lexer.selectNext()
-			elseBlock := p.parseBlock()
-			return NewIfElse(condition, block, elseBlock)
-		}
-		return NewIf(condition, block)
-	case "OPEN_BRACE":
-		// Bloco solto, sem if/for na frente.
-		return p.parseBlock()
-
-	case "FOR":
-		p.lexer.selectNext()
-
-		// Forma curta: "for CONDICAO { ... }", sem inicialização nem incremento.
-		if !p.isAssignmentAhead() {
-			cond := p.parseBExpr()
-			return NewFor(NewNoOp(), cond, NewNoOp(), p.parseBlock())
-		}
-
-		inic := p.parseAssignment() // inicializaçao
-		p.parseSemicolon()
-		cond := p.parseBExpr() // condição
-		p.parseSemicolon()
-
-		inc := p.parseAssignment() // incremento
-
-		block := p.parseBlock() // bloco de código do for
-
-		return NewFor(inic, cond, inc, block)
-
 	case "IDEN":
 		return p.parseAssignment()
-
 	case "VAR":
 		return p.parseVarDec()
-
 	case "CONST":
-		p.lexer.selectNext()
-
-		if p.lexer.next.Type != "IDEN" {
-			panic("[Parser] Expected identifier after 'const'")
-		}
-		name := p.lexer.next.Value.(string)
-		identifier := NewIdentifier(name)
-		p.lexer.selectNext()
-
-		if p.lexer.next.Type != "ASSIGN" {
-			panic("[Parser] Expected '=' in const declaration")
-		}
-		p.lexer.selectNext()
-
-		expression := p.parseBExpr()
-		return NewConstDecl(identifier, expression)
-
+		return p.parseConstDec()
 	case "PRINT":
-		p.lexer.selectNext()
-
-		if p.lexer.next.Type != "OPEN_PAR" {
-			panic("[Parser] Expected '(' after Println")
-		}
-		p.lexer.selectNext()
-
-		expression := p.parseBExpr()
-
-		if p.lexer.next.Type != "CLOSE_PAR" {
-			panic("[Parser] Expected ')' to close Println")
-		}
-		p.lexer.selectNext()
-
-		return NewPrint(expression)
-
-	case "END":
-		// Linha vazia
+		return p.parsePrint()
+	case "IF":
+		return p.parseIf()
+	case "FOR":
+		return p.parseFor()
+	case "OPEN_BRACE": // bloco solto, sem if/for na frente
+		return p.parseBlock()
+	case "END": // linha vazia
 		return NewNoOp()
-
 	default:
 		panic("[Parser] Unexpected token in statement: " + p.lexer.next.Type)
 	}
 }
 
-// parseProgram é o novo ponto de entrada da análise sintática.
-// PROGRAM = { STATEMENT } ;
-func (p *Parser) parseProgram() Node {
-	block := NewBlock()
+// ============================================================
+// Comandos
+// ============================================================
 
-	for p.lexer.next.Type != "EOF" {
-		statement := p.parseStatement()
-		block.AddChild(statement)
-
-		if p.lexer.next.Type != "END" {
-			panic("[Parser] Expected end of line")
-		}
-		p.lexer.selectNext()
-	}
-
-	return block
+// ASSIGNMENT = IDEN, "=", BEXPR ;
+func (p *Parser) parseAssignment() Node {
+	identifier := p.parseIdentifier("Expected identifier in assignment")
+	p.expect("ASSIGN", "Expected '=' in assignment")
+	return NewAssignment(identifier, p.parseBExpr())
 }
 
-// parseBlock
-func (p *Parser) parseBlock() Node {
-	if p.lexer.next.Type != "OPEN_BRACE" {
-		panic("[Parser] Expected '{' to start block")
+// VARDEC = "var", IDEN, TYPE, [ "=", BEXPR ] ;
+// O tipo consumido fica no atributo Value do nó VarDec.
+func (p *Parser) parseVarDec() Node {
+	p.lexer.selectNext() // consome "var"
+	identifier := p.parseIdentifier("Expected identifier after 'var'")
+
+	if !p.is("TYPE") {
+		panic("[Parser] Expected type in variable declaration")
 	}
+	varType := p.lexer.next.Value.(string)
 	p.lexer.selectNext()
 
-	// O "{" fecha a linha: "if x == 1 { }" numa única linha é erro.
-	if p.lexer.next.Type != "END" {
-		panic("[Parser] Expected end of line after '{'")
+	// Atribuição na declaração é opcional.
+	if !p.is("ASSIGN") {
+		return NewVarDec(varType, identifier, nil)
 	}
 	p.lexer.selectNext()
+	return NewVarDec(varType, identifier, p.parseBExpr())
+}
 
-	block := NewBlock()
+// CONSTDEC = "const", IDEN, "=", BEXPR ;
+func (p *Parser) parseConstDec() Node {
+	p.lexer.selectNext() // consome "const"
+	identifier := p.parseIdentifier("Expected identifier after 'const'")
+	p.expect("ASSIGN", "Expected '=' in const declaration")
+	return NewConstDecl(identifier, p.parseBExpr())
+}
 
-	for p.lexer.next.Type != "CLOSE_BRACE" {
-		statement := p.parseStatement()
-		block.AddChild(statement)
+// PRINT = "Println", "(", BEXPR, ")" ;
+func (p *Parser) parsePrint() Node {
+	p.lexer.selectNext() // consome "Println"
+	p.expect("OPEN_PAR", "Expected '(' after Println")
+	expression := p.parseBExpr()
+	p.expect("CLOSE_PAR", "Expected ')' to close Println")
+	return NewPrint(expression)
+}
 
-		if p.lexer.next.Type != "END" {
-			panic("[Parser] Expected end of line in block")
-		}
+// IF = "if", BEXPR, BLOCK, [ "else", BLOCK ] ;
+func (p *Parser) parseIf() Node {
+	p.lexer.selectNext() // consome "if"
+	condition := p.parseBExpr()
+	block := p.parseBlock()
+
+	if !p.is("ELSE") {
+		return NewIf(condition, block)
+	}
+	p.lexer.selectNext()
+	return NewIfElse(condition, block, p.parseBlock())
+}
+
+// FOR = "for", ( BEXPR | ASSIGNMENT, ";", BEXPR, ";", ASSIGNMENT ), BLOCK ;
+func (p *Parser) parseFor() Node {
+	p.lexer.selectNext() // consome "for"
+
+	// Forma curta: "for CONDICAO { ... }", sem inicialização nem incremento.
+	if !p.isAssignmentAhead() {
+		condition := p.parseBExpr()
+		return NewFor(NewNoOp(), condition, NewNoOp(), p.parseBlock())
+	}
+
+	// Forma completa: "for INIT; COND; INC { ... }".
+	initialization := p.parseAssignment()
+	p.expect("SEMICOLON", "Expected ';' after for initialization")
+	condition := p.parseBExpr()
+	p.expect("SEMICOLON", "Expected ';' after for initialization")
+	increment := p.parseAssignment()
+
+	return NewFor(initialization, condition, increment, p.parseBlock())
+}
+
+// ============================================================
+// Expressões (menor → maior precedência)
+// ============================================================
+
+// parseBinaryLevel monta os níveis binários associativos à esquerda:
+// lê um operando com "next" e, enquanto vier um dos operadores, encadeia
+// BinOp(op, acumulado, próximo operando).
+func (p *Parser) parseBinaryLevel(next func() Node, operators ...string) Node {
+	result := next()
+	for p.isAny(operators...) {
+		operator := p.lexer.next.Type
 		p.lexer.selectNext()
+		result = NewBinOp(operator, result, next())
 	}
+	return result
+}
 
-	if p.lexer.next.Type != "CLOSE_BRACE" {
-		panic("[Parser] Expected '}' to close block")
+// isAny diz se o próximo token é de algum dos tipos informados.
+func (p *Parser) isAny(tokenTypes ...string) bool {
+	for _, tokenType := range tokenTypes {
+		if p.is(tokenType) {
+			return true
+		}
 	}
-	p.lexer.selectNext()
+	return false
+}
 
-	return block
+// BEXPR = BTERM, { "||", BTERM } ;
+func (p *Parser) parseBExpr() Node {
+	return p.parseBinaryLevel(p.parseBTerm, "OR")
+}
+
+// BTERM = REXPR, { "&&", REXPR } ;
+func (p *Parser) parseBTerm() Node {
+	return p.parseBinaryLevel(p.parseRexpr, "AND")
+}
+
+// REXPR = EXPR, { ( "==" | "<" | ">" ), EXPR } ;
+func (p *Parser) parseRexpr() Node {
+	return p.parseBinaryLevel(p.parseExpression, "EQ", "LT", "GT")
+}
+
+// EXPR = TERM, { ( "+" | "-" | "^" ), TERM } ;
+func (p *Parser) parseExpression() Node {
+	return p.parseBinaryLevel(p.parseTerm, "PLUS", "MINUS", "XOR")
+}
+
+// TERM = FACTOR, { ( "*" | "/" ), FACTOR } ;
+func (p *Parser) parseTerm() Node {
+	return p.parseBinaryLevel(p.parseFactor, "MULT", "DIV")
+}
+
+// FACTOR = ( "+" | "-" | "!" ), FACTOR | PRIMARY ;
+func (p *Parser) parseFactor() Node {
+	if p.isAny("PLUS", "MINUS", "NOT") {
+		operator := p.lexer.next.Type
+		p.lexer.selectNext()
+		return NewUnOp(operator, p.parseFactor())
+	}
+	return p.parsePrimary()
+}
+
+// PRIMARY = INT | STR | BOOL | IDEN | "(", BEXPR, ")" | "Scanln", "(", ")" ;
+func (p *Parser) parsePrimary() Node {
+	token := p.lexer.next
+
+	switch token.Type {
+	case "INT":
+		p.lexer.selectNext()
+		return NewIntVal(token.Value.(int))
+
+	case "STR":
+		p.lexer.selectNext()
+		return NewStrVal(token.Value.(string))
+
+	case "BOOL":
+		p.lexer.selectNext()
+		return NewBoolVal(token.Value.(bool))
+
+	case "IDEN":
+		p.lexer.selectNext()
+		return NewIdentifier(token.Value.(string))
+
+	case "OPEN_PAR":
+		p.lexer.selectNext()
+		node := p.parseBExpr()
+		p.expect("CLOSE_PAR", "Expected closing par")
+		return node
+
+	case "SCAN":
+		p.lexer.selectNext()
+		p.expect("OPEN_PAR", "Expected '(' after Scanln")
+		p.expect("CLOSE_PAR", "Expected ')' to close Scanln")
+		return NewScan()
+
+	default:
+		panic("[Parser] Expected factor, got " + token.Type)
+	}
 }
