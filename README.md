@@ -21,16 +21,14 @@ FUNCCALL = IDENTIFIER, "(", [ BOOLEXPRESSION, { ",", BOOLEXPRESSION } ], ")" ;
 PRINT = "Println", "(", BOOLEXPRESSION, ")" ;
 RETURN = "return", BOOLEXPRESSION ;
 IF = "if", BOOLEXPRESSION, BLOCK, [ "else", BLOCK ] ;
-FOR = "for", ( BOOLEXPRESSION | ASSIGNMENT, ";", BOOLEXPRESSION, ";", ASSIGNMENT ), BLOCK ;
+FOR = "for", BOOLEXPRESSION, BLOCK ;
 TYPE = "string" | "int" | "bool" ;
 BOOLEXPRESSION = BOOLTERM, { "||", BOOLTERM } ;
 BOOLTERM = RELEXPRESSION, { "&&", RELEXPRESSION } ;
 RELEXPRESSION = EXPRESSION, { ( "==" | ">" | "<" ), EXPRESSION } ;
 EXPRESSION = TERM, { ( "+" | "-" | "^" ), TERM } ;
 TERM = FACTOR, { ( "*" | "/" ), FACTOR } ;
-FACTOR = ( "!" | "+" | "-" ), FACTOR | NUMBER | BOOLEAN | STRING
-       | IDENTIFIER, [ "(", [ BOOLEXPRESSION, { ",", BOOLEXPRESSION } ], ")" ]
-       | "(", BOOLEXPRESSION, ")" | "Scanln", "(", ")" ;
+FACTOR = ( "!" | "+" | "-" ), FACTOR | NUMBER | BOOLEAN | STRING | IDENTIFIER, [ "(", [ BOOLEXPRESSION, { ",", BOOLEXPRESSION } ], ")" ] | "(", BOOLEXPRESSION, ")" | "Scanln", "(", ")" ;
 IDENTIFIER = LETTER, { LETTER | DIGIT | "_" } ;
 STRING = '"', { "..." }, '"' ;
 BOOLEAN = "true" | "false" ;
