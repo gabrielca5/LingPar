@@ -78,14 +78,11 @@ func (p *Parser) parseProgram() Node {
 // BLOCK = "{", END, { STATEMENT, END }, "}" ;
 func (p *Parser) parseBlock() Node {
 	p.expect("OPEN_BRACE", "Expected '{' to start block")
+	p.expect("END", "Expected new line after '{'")
 
 	block := NewBlock()
-	for p.lexer.next.Type != "CLOSE_BRACE" {
+	for !p.is("CLOSE_BRACE") {
 		block.AddChild(p.parseStatement())
-
-		if p.lexer.next.Type == "CLOSE_BRACE" { // "}" pode fechar a linha
-			break
-		}
 		p.expect("END", "Expected end of line in block")
 	}
 
