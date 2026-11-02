@@ -14,7 +14,6 @@ import (
 // ============================================================
 // Helpers
 // ============================================================
-
 func intVar(value int) Variable    { return Variable{Value: value, Type: "int"} }
 func strVar(value string) Variable { return Variable{Value: value, Type: "string"} }
 func boolVar(value bool) Variable  { return Variable{Value: value, Type: "bool"} }
@@ -84,7 +83,11 @@ func (b *BoolVal) Evaluate(st *SymbolTable) Variable { // -------------- BoolVal
 }
 
 func (i *Identifier) Evaluate(st *SymbolTable) Variable { // ----------- Identifier
-	return st.Get(i.Value.(string))
+	variable := st.Get(i.Value.(string))
+	if variable.IsFunction {
+		panic("[Semantic] '" + i.Value.(string) + "' is a function, not a variable")
+	}
+	return variable
 }
 
 var stdin = bufio.NewScanner(os.Stdin)
@@ -240,30 +243,34 @@ func (n *NoOp) Evaluate(st *SymbolTable) Variable { // ----------------- NoOp
 	return Variable{}
 }
 
+func (r *Return) Evaluate(st *SymbolTable) Variable { // --------------- Return
+	return r.Child.Evaluate(st)
+}
+
 // ============================================================
 // Controle de fluxo
 // ============================================================
 
 func (i *If) Evaluate(st *SymbolTable) Variable { // ------------------- If
 	if truthy(i.Children[0].Evaluate(st), "if") {
-		i.Children[1].Evaluate(st)
+		return i.Children[1].Evaluate(NewSymbolTable(st))
 	}
 	return Variable{}
 }
 
 func (ie *IfElse) Evaluate(st *SymbolTable) Variable { // -------------- IfElse
 	if truthy(ie.Children[0].Evaluate(st), "if") {
-		ie.Children[1].Evaluate(st)
-	} else {
-		ie.Children[2].Evaluate(st)
+		return ie.Children[1].Evaluate(NewSymbolTable(st))
 	}
-	return Variable{}
+	return ie.Children[2].Evaluate(NewSymbolTable(st))
 }
 
 func (f *For) Evaluate(st *SymbolTable) Variable { // ------------------ For
 	f.Children[0].Evaluate(st)
 	for truthy(f.Children[1].Evaluate(st), "for") {
-		f.Children[3].Evaluate(st)
+		if result := f.Children[3].Evaluate(NewSymbolTable(st)); result.Type != "" {
+			return result
+		}
 		f.Children[2].Evaluate(st)
 	}
 	return Variable{}
@@ -271,7 +278,67 @@ func (f *For) Evaluate(st *SymbolTable) Variable { // ------------------ For
 
 func (b *Block) Evaluate(st *SymbolTable) Variable { // ---------------- Block
 	for _, child := range b.Children {
-		child.Evaluate(st)
+		switch child.(type) {
+		case *Return:
+			return child.Evaluate(st)
+		case *Block: // bloco solto: escopo novo encadeado
+			if result := child.Evaluate(NewSymbolTable(st)); result.Type != "" {
+				return result
+			}
+		case *If, *IfElse, *For: // podem conter um return lá dentro
+			if result := child.Evaluate(st); result.Type != "" {
+				return result
+			}
+		default:
+			child.Evaluate(st)
+		}
 	}
 	return Variable{}
+}
+
+func (f *FuncDec) Evaluate(st *SymbolTable) Variable { // -------------- FuncDec
+	st.CreateFunction(nameOf(f.Children[0], "function declaration"), f)
+	return Variable{}
+}
+
+func (f *FuncCall) Evaluate(st *SymbolTable) Variable { // ------------- FuncCall
+	global := st.Root()
+	function, exists := global.table[f.Name]
+	if !exists || !function.IsFunction {
+		panic("[Semantic] Function '" + f.Name + "' was not declared")
+	}
+
+	decl := function.Value.(*FuncDec)
+	params := decl.Children[1 : len(decl.Children)-1] // entre o Identifier e o Block
+	body := decl.Children[len(decl.Children)-1]
+
+	if len(f.Children) != len(params) {
+		panic(fmt.Sprintf("[Semantic] Function '%s' expects %d arguments, got %d",
+			f.Name, len(params), len(f.Children)))
+	}
+
+	// Escopo da chamada encadeado na global, não em quem chamou:
+	// a função não enxerga as variáveis locais do chamador.
+	local := NewSymbolTable(global)
+	for i, param := range params {
+		value := f.Children[i].Evaluate(st)                                // argumento avaliado no escopo de quem chama
+		param.Evaluate(local)                                              // VarDec declara o parâmetro
+		local.Set(nameOf(param.(*VarDec).Children[0], "parameter"), value) // Set checa o tipo
+	}
+
+	result := body.Evaluate(local)
+
+	if decl.ReturnType == "" {
+		if result.Type != "" {
+			panic("[Semantic] Function '" + f.Name + "' has no return type and cannot return a value")
+		}
+		return Variable{}
+	}
+	if result.Type == "" {
+		panic("[Semantic] Function '" + f.Name + "' must return " + decl.ReturnType)
+	}
+	if result.Type != decl.ReturnType {
+		panic("[Semantic] Function '" + f.Name + "' must return " + decl.ReturnType + ", got " + result.Type)
+	}
+	return Variable{Value: result.Value, Type: result.Type}
 }

@@ -43,6 +43,7 @@ main:
 
   ; aqui começa o codigo gerado:
 `
+
 const footer = `
   ; aqui termina o código gerado
 
@@ -95,6 +96,7 @@ func (b *BaseNode) Generate(st *SymbolTable) { // --------------------- BaseNode
 func (i *Identifier) Generate(st *SymbolTable) { // ------------------- Identifier
 	code.Append(fmt.Sprintf("mov eax, [ebp-%d]", st.Get(i.Name()).Shift))
 }
+
 func (i *IntVal) Generate(st *SymbolTable) { // ----------------------- IntVal
 	code.Append(fmt.Sprintf("mov eax, %d", i.Value.(int)))
 }
@@ -183,6 +185,7 @@ func (v *VarDec) Generate(st *SymbolTable) { // ----------------------- VarDec
 		code.Append(fmt.Sprintf("mov [ebp-%d], eax ; initialize var %s", shift, name))
 	}
 }
+
 func (i *If) Generate(st *SymbolTable) {
 	i.Children[0].Generate(st) // condição
 	code.Append("cmp eax, 0")

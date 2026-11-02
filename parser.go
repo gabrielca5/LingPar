@@ -53,13 +53,23 @@ func (p *Parser) parseIdentifier(message string) *Identifier {
 // Estrutura
 // ============================================================
 
-// PROGRAM = { STATEMENT, END } ;
+// PROGRAM = { ( VARDEC | FUNCDEC | ε ), END } ;
 func (p *Parser) parseProgram() Node {
 	block := NewBlock()
 
 	for !p.is("EOF") {
-		block.AddChild(p.parseStatement())
-		p.expect("END", "Expected end of line")
+		switch p.lexer.next.Type {
+		case "VAR":
+			block.AddChild(p.parseVarDec())
+		case "FUNC":
+			block.AddChild(p.parseFuncDeclaration())
+		case "END": // linha vazia
+		default:
+			panic("[Parser] Only 'var' and 'func' are allowed at global scope, got " + p.lexer.next.Type)
+		}
+		if !p.is("EOF") {
+			p.expect("END", "Expected end of line")
+		}
 	}
 
 	return block
@@ -87,7 +97,15 @@ func (p *Parser) parseBlock() Node {
 func (p *Parser) parseStatement() Node {
 	switch p.lexer.next.Type {
 	case "IDEN":
-		return p.parseAssignment()
+		if p.isAssignmentAhead() {
+			return p.parseAssignment()
+		}
+		name := p.lexer.next.Value.(string)
+		p.lexer.selectNext()
+		return p.parseFuncCall(name)
+	case "RETURN":
+		p.lexer.selectNext()
+		return NewReturn(p.parseBExpr())
 	case "VAR":
 		return p.parseVarDec()
 	case "CONST":
@@ -266,9 +284,11 @@ func (p *Parser) parsePrimary() Node {
 	case "BOOL":
 		p.lexer.selectNext()
 		return NewBoolVal(token.Value.(bool))
-
 	case "IDEN":
 		p.lexer.selectNext()
+		if p.is("OPEN_PAR") {
+			return p.parseFuncCall(token.Value.(string))
+		}
 		return NewIdentifier(token.Value.(string))
 
 	case "OPEN_PAR":
@@ -286,4 +306,55 @@ func (p *Parser) parsePrimary() Node {
 	default:
 		panic("[Parser] Expected factor, got " + token.Type)
 	}
+}
+
+// FUNCDEC = "func", IDEN, "(", [ IDEN, TYPE, { ",", IDEN, TYPE } ], ")", [ TYPE ], BLOCK ;
+func (p *Parser) parseFuncDeclaration() Node {
+	p.lexer.selectNext() // consome "func"
+	children := []Node{p.parseIdentifier("Expected function name after 'func'")}
+
+	p.expect("OPEN_PAR", "Expected '(' after function name")
+	if !p.is("CLOSE_PAR") {
+		children = append(children, p.parseParameter())
+		for p.is("COMMA") {
+			p.lexer.selectNext()
+			children = append(children, p.parseParameter())
+		}
+	}
+	p.expect("CLOSE_PAR", "Expected ')' to close parameter list")
+
+	returnType := ""
+	if p.is("TYPE") {
+		returnType = p.lexer.next.Value.(string)
+		p.lexer.selectNext()
+	}
+
+	children = append(children, p.parseBlock())
+	return NewFuncDec(returnType, children...)
+}
+
+// PARAM = IDEN, TYPE ;
+func (p *Parser) parseParameter() Node {
+	identifier := p.parseIdentifier("Expected parameter name")
+	if !p.is("TYPE") {
+		panic("[Parser] Expected parameter type")
+	}
+	paramType := p.lexer.next.Value.(string)
+	p.lexer.selectNext()
+	return NewVarDec(paramType, identifier, nil)
+}
+
+// FUNCCALL = IDEN, "(", [ BEXPR, { ",", BEXPR } ], ")" ;
+func (p *Parser) parseFuncCall(name string) Node {
+	p.expect("OPEN_PAR", "Expected '(' in function call")
+	call := NewFuncCall(name)
+	if !p.is("CLOSE_PAR") {
+		call.AddChild(p.parseBExpr())
+		for p.is("COMMA") {
+			p.lexer.selectNext()
+			call.AddChild(p.parseBExpr())
+		}
+	}
+	p.expect("CLOSE_PAR", "Expected ')' to close function call")
+	return call
 }

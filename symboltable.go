@@ -4,16 +4,18 @@ package main
 // Value agora é "any" (int, string ou bool) e Type guarda o tipo
 // declarado, usado pela checagem de tipos da etapa semântica.
 type Variable struct {
-	Value     any
-	Type      string
-	Immutable bool
-	Shift     int // deslocamento da variável na pilha (para o código assembly)
+	Value      any
+	Type       string
+	Immutable  bool
+	IsFunction bool // true quando Value guarda um *FuncDec
+	Shift      int
 }
 
 // SymbolTable armazena as variáveis do programa em execução.
 type SymbolTable struct {
-	table map[string]Variable
-	shift int // deslocamento atual da pilha (para o código assembly)
+	table  map[string]Variable
+	parent *SymbolTable // escopo de fora; nil na tabela global
+	shift  int
 }
 
 func (st *SymbolTable) NextShift() int {
@@ -26,8 +28,8 @@ func (st *SymbolTable) CurrentShift() int {
 	return st.shift
 }
 
-func NewSymbolTable() *SymbolTable {
-	return &SymbolTable{table: make(map[string]Variable)}
+func NewSymbolTable(parent *SymbolTable) *SymbolTable {
+	return &SymbolTable{table: make(map[string]Variable), parent: parent}
 }
 
 // GetTable / SetTable funcionam como o getter/setter do atributo "table".
@@ -37,6 +39,40 @@ func (st *SymbolTable) GetTable() map[string]Variable {
 
 func (st *SymbolTable) SetTable(table map[string]Variable) {
 	st.table = table
+}
+
+// Set atualiza a variável no escopo onde ela foi declarada.
+func (st *SymbolTable) Set(name string, value Variable) {
+	current, exists := st.table[name]
+	if !exists {
+		if st.parent != nil {
+			st.parent.Set(name, value)
+			return
+		}
+		panic("[Semantic] Variable '" + name + "' was not declared")
+	}
+	if current.IsFunction {
+		panic("[Semantic] Cannot assign to function '" + name + "'")
+	}
+	if current.Immutable {
+		panic("[Semantic] Cannot change the value of '" + name + "': variable is immutable")
+	}
+	if current.Type != value.Type {
+		panic("[Semantic] Cannot assign " + value.Type + " to variable '" + name + "' of type " + current.Type)
+	}
+	current.Value = value.Value
+	st.table[name] = current
+}
+
+// Get procura no escopo atual e, se não achar, sobe pelos pais.
+func (st *SymbolTable) Get(name string) Variable {
+	if variable, exists := st.table[name]; exists {
+		return variable
+	}
+	if st.parent != nil {
+		return st.parent.Get(name)
+	}
+	panic("[Semantic] Variable '" + name + "' was not declared")
 }
 
 // zeroValue devolve o valor inicial de uma variável declarada sem atribuição.
@@ -51,16 +87,6 @@ func zeroValue(varType string) any {
 	default:
 		panic("[Semantic] Unknown type '" + varType + "'")
 	}
-}
-
-// Get retorna a variável completa (valor + tipo). Dispara erro semântico
-// se ela não tiver sido declarada.
-func (st *SymbolTable) Get(name string) Variable {
-	variable, exists := st.table[name]
-	if !exists {
-		panic("[Semantic] Variable '" + name + "' was not declared")
-	}
-	return variable
 }
 
 // CreateVariable declara uma variável, reservando espaço na tabela com o
@@ -81,19 +107,18 @@ func (st *SymbolTable) Declare(name string, value Variable, immutable bool) {
 	st.table[name] = Variable{Value: value.Value, Type: value.Type, Immutable: immutable, Shift: st.NextShift()}
 }
 
-// Set atualiza o valor de uma variável já declarada. Valida declaração
-// prévia, imutabilidade e compatibilidade de tipos.
-func (st *SymbolTable) Set(name string, value Variable) {
-	current, exists := st.table[name]
-	if !exists {
-		panic("[Semantic] Variable '" + name + "' was not declared")
+// CreateFunction registra uma função; o valor é o próprio nó FuncDec.
+func (st *SymbolTable) CreateFunction(name string, decl *FuncDec) {
+	if _, exists := st.table[name]; exists {
+		panic("[Semantic] '" + name + "' already declared")
 	}
-	if current.Immutable {
-		panic("[Semantic] Cannot change the value of '" + name + "': variable is immutable")
+	st.table[name] = Variable{Value: decl, Type: decl.ReturnType, IsFunction: true}
+}
+
+// Root sobe pelos pais até a tabela global.
+func (st *SymbolTable) Root() *SymbolTable {
+	for st.parent != nil {
+		st = st.parent
 	}
-	if current.Type != value.Type {
-		panic("[Semantic] Cannot assign " + value.Type + " to variable '" + name + "' of type " + current.Type)
-	}
-	current.Value = value.Value
-	st.table[name] = current
+	return st
 }

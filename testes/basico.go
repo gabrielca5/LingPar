@@ -1,16 +1,20 @@
-var a int = 10
-var b int = 3
-const c = 7
-Println(a / b)
-Println(a ^ b)
-Println(-a + c)
-if a > b && !(a == b) || false {
-	Println(1)
+var b int = 5 // Variável Global
+
+func soma(x int, y int) int {
+	var a int // Variável Local
+	a = x + y
+	Println(a) // Imprime 7
+	return a
 }
-var i int
-var j int
-for i = 0; i < 2; i = i + 1 {
-	for j = 0; j < 2; j = j + 1 {
-		Println(i*10 + j)
+
+func main() {
+	var a int
+	{
+		var b int
+		a = 3
+		b = soma(a, 4)
+		Println(b) // Imprime 7
 	}
+	Println(a) // Imprime 3
+	Println(b) // Imprime 5
 }

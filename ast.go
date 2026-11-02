@@ -51,6 +51,39 @@ func newBase(value any, children ...Node) BaseNode {
 	return BaseNode{Id: newId(), Value: value, Children: children}
 }
 
+// Declaraçao de funcao
+type FuncDec struct {
+	ReturnType string
+	Children   []Node
+}
+
+func NewFuncDec(returnType string, children ...Node) *FuncDec {
+	return &FuncDec{ReturnType: returnType, Children: children}
+}
+func (n *FuncDec) Generate(st *SymbolTable) {}
+
+// Chamada de funcao
+type FuncCall struct {
+	Name     string
+	Children []Node
+}
+
+func NewFuncCall(name string, children ...Node) *FuncCall {
+	return &FuncCall{Name: name, Children: children}
+}
+
+func (n *FuncCall) AddChild(child Node) {
+	n.Children = append(n.Children, child)
+}
+func (n *FuncCall) Generate(st *SymbolTable) {}
+
+type Return struct {
+	Child Node
+}
+
+func NewReturn(child Node) *Return         { return &Return{Child: child} }
+func (n *Return) Generate(st *SymbolTable) {}
+
 // ============================================================
 // Valores
 // ============================================================

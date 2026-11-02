@@ -36,6 +36,8 @@ var reservedWords = map[string]string{
 	"string":  "TYPE",
 	"int":     "TYPE",
 	"bool":    "TYPE",
+	"func":    "FUNC",
+	"return":  "RETURN",
 }
 
 // singleCharTokens mapeia os tokens de 1 caractere que não dependem do
@@ -114,6 +116,9 @@ func (l *Lexer) selectNext() {
 		l.readNumber()
 	case unicode.IsLetter(rune(char)):
 		l.readWord()
+	case char == ',':
+		l.pos++
+		l.next = Token{Type: "COMMA", Value: ","}
 
 	default:
 		panic(fmt.Sprintf("[Lexer] Unknown character at position %d", l.pos))
