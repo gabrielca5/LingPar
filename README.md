@@ -11,30 +11,23 @@ Repositório para a matéria de LingPar
 
 ```ebnf
 PROGRAM = { ( VARDEC | FUNCDEC | ε ), "\n" } ;
-FUNCDEC = "func", IDENTIFIER, "(", [ IDENTIFIER, TYPE, { ",", IDENTIFIER, TYPE } ], ")", [ TYPE ], BLOCK ;
-BLOCK = "{", "\n", { STATEMENT }, "}" ;
-STATEMENT = ( ε | ASSIGNMENT | FUNCCALL | VARDEC | CONSTDEC | PRINT | RETURN | IF | FOR | BLOCK ), "\n" ;
-VARDEC = "var", IDENTIFIER, TYPE, [ "=", BOOLEXPRESSION ] ;
-CONSTDEC = "const", IDENTIFIER, "=", BOOLEXPRESSION ;
-ASSIGNMENT = IDENTIFIER, "=", BOOLEXPRESSION ;
-FUNCCALL = IDENTIFIER, "(", [ BOOLEXPRESSION, { ",", BOOLEXPRESSION } ], ")" ;
-PRINT = "Println", "(", BOOLEXPRESSION, ")" ;
-RETURN = "return", BOOLEXPRESSION ;
-IF = "if", BOOLEXPRESSION, BLOCK, [ "else", BLOCK ] ;
-FOR = "for", BOOLEXPRESSION, BLOCK ;
+FUNCDEC = "func", IDENTIFIER, "(", ( IDENTIFIER, TYPE, { ",", IDENTIFIER, TYPE } | ε ), ")", ( TYPE | ε ), BLOCK ;
+BLOCK = "{", "\n", { STATEMENT, }, "}" ;
+STATEMENT = ( "return", BOOLEXPRESSION | ( "Println", "(", BOOLEXPRESSION, ")" ) | ( "for", BOOLEXPRESSION, STATEMENT ) | ( "if", BOOLEXPRESSION, BLOCK, ( ε | "else", BLOCK ) ) | ( IDENTIFIER, ( "=", BOOLEXPRESSION | "(", ( BOOLEXPRESSION, { ",", BOOLEXPRESSION } | ε ), ")" ) ) | BLOCK | VARDEC | ε ), "\n" ;
+VARDEC = "var", IDENTIFIER, TYPE, ( "=", BOOLEXPRESSION | ε ) ;
 TYPE = "string" | "int" | "bool" ;
 BOOLEXPRESSION = BOOLTERM, { "||", BOOLTERM } ;
 BOOLTERM = RELEXPRESSION, { "&&", RELEXPRESSION } ;
 RELEXPRESSION = EXPRESSION, { ( "==" | ">" | "<" ), EXPRESSION } ;
-EXPRESSION = TERM, { ( "+" | "-" | "^" ), TERM } ;
+EXPRESSION = TERM, { ( "+" | "-" ), TERM } ;
 TERM = FACTOR, { ( "*" | "/" ), FACTOR } ;
-FACTOR = ( "!" | "+" | "-" ), FACTOR | NUMBER | BOOLEAN | STRING | IDENTIFIER, [ "(", [ BOOLEXPRESSION, { ",", BOOLEXPRESSION } ], ")" ] | "(", BOOLEXPRESSION, ")" | "Scanln", "(", ")" ;
+FACTOR = NUMBER | STRING | BOOLEAN | IDENTIFIER, ( "(", ( BOOLEXPRESSION, { ",", BOOLEXPRESSION } | ε ), ")" | ε ) | ( "!" | "+" | "-" ), FACTOR | "(", BOOLEXPRESSION, ")" | "Scanln", "(", ")" ;
 IDENTIFIER = LETTER, { LETTER | DIGIT | "_" } ;
 STRING = '"', { "..." }, '"' ;
 BOOLEAN = "true" | "false" ;
 NUMBER = DIGIT, { DIGIT } ;
-LETTER = "a" | "b" | ... | "z" | "A" | "B" | ... | "Z" ;
-DIGIT = "0" | "1" | ... | "9" ;
+LETTER = "a" | ... | "z" | "A" | ... | "Z" ;
+DIGIT = "0" | ... | "9" ;
 ```
 
 No nível global só são aceitas declarações de variáveis e funções. A função
