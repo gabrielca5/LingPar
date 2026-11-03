@@ -38,6 +38,8 @@ var reservedWords = map[string]string{
 	"bool":    "TYPE",
 	"func":    "FUNC",
 	"return":  "RETURN",
+	"type":    "TYPEDEF",
+	"struct":  "STRUCT",
 }
 
 // singleCharTokens mapeia os tokens de 1 caractere que não dependem do
@@ -58,6 +60,7 @@ var singleCharTokens = map[byte]string{
 	')':  "CLOSE_PAR",
 	'{':  "OPEN_BRACE",
 	'}':  "CLOSE_BRACE",
+	'.':  "DOT", // acesso a atributo de struct
 }
 
 // ============================================================

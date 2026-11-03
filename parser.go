@@ -25,15 +25,22 @@ func (p *Parser) expect(tokenType string, message string) {
 	p.lexer.selectNext()
 }
 
-// isAssignmentAhead olha dois tokens à frente (IDEN seguido de "=") para
-// distinguir "for x = 0; ..." de "for x < 10 { ... }". O estado do lexer é
-// copiado e restaurado, já que ele só guarda posição e token atual.
+// isAssignmentAhead olha à frente (IDEN, { ".", IDEN }, "=") para distinguir
+// "for x = 0; ..." de "for x < 10 { ... }" e "x.a = 1" de "f()". O estado do
+// lexer é copiado e restaurado, já que ele só guarda posição e token atual.
 func (p *Parser) isAssignmentAhead() bool {
 	if !p.is("IDEN") {
 		return false
 	}
 	saved := *p.lexer
 	p.lexer.selectNext()
+	for p.is("DOT") {
+		p.lexer.selectNext()
+		if !p.is("IDEN") {
+			break
+		}
+		p.lexer.selectNext()
+	}
 	isAssign := p.is("ASSIGN")
 	*p.lexer = saved
 	return isAssign
@@ -49,11 +56,36 @@ func (p *Parser) parseIdentifier(message string) *Identifier {
 	return identifier
 }
 
+// parseType consome um tipo: primitivo (TYPE) ou nome de struct (IDEN).
+// Se a struct existe só é checado na semântica.
+func (p *Parser) parseType(message string) string {
+	if !p.isAny("TYPE", "IDEN") {
+		panic("[Parser] " + message)
+	}
+	typeName := p.lexer.next.Value.(string)
+	p.lexer.selectNext()
+	return typeName
+}
+
+// FIELDS = { ".", IDEN } ;
+// Envolve base em um FieldAccess por campo: "x.a.b" vira (x.a).b.
+func (p *Parser) parseFields(base Node) Node {
+	for p.is("DOT") {
+		p.lexer.selectNext()
+		if !p.is("IDEN") {
+			panic("[Parser] Expected field name after '.'")
+		}
+		base = NewFieldAccess(base, p.lexer.next.Value.(string))
+		p.lexer.selectNext()
+	}
+	return base
+}
+
 // ============================================================
 // Estrutura
 // ============================================================
 
-// PROGRAM = { ( VARDEC | FUNCDEC | ε ), END } ;
+// PROGRAM = { ( VARDEC | FUNCDEC | STRUCTDEC | ε ), END } ;
 func (p *Parser) parseProgram() Node {
 	block := NewBlock()
 
@@ -63,9 +95,11 @@ func (p *Parser) parseProgram() Node {
 			block.AddChild(p.parseVarDec())
 		case "FUNC":
 			block.AddChild(p.parseFuncDeclaration())
+		case "TYPEDEF":
+			block.AddChild(p.parseStructDec())
 		case "END": // linha vazia
 		default:
-			panic("[Parser] Only 'var' and 'func' are allowed at global scope, got " + p.lexer.next.Type)
+			panic("[Parser] Only 'var', 'func' and 'type' are allowed at global scope, got " + p.lexer.next.Type)
 		}
 		if !p.is("EOF") {
 			p.expect("END", "Expected end of line")
@@ -73,6 +107,42 @@ func (p *Parser) parseProgram() Node {
 	}
 
 	return block
+}
+
+// STRUCTDEC = "type", IDEN, "struct", "{", END, { ( FIELD | ε ), END }, "}" ;
+func (p *Parser) parseStructDec() Node {
+	p.lexer.selectNext() // consome "type"
+	identifier := p.parseIdentifier("Expected struct name after 'type'")
+	p.expect("STRUCT", "Expected 'struct' after type name")
+	p.expect("OPEN_BRACE", "Expected '{' to start struct")
+	p.expect("END", "Expected new line after '{'")
+
+	decl := NewStructDec(identifier.Name())
+	for !p.is("CLOSE_BRACE") {
+		switch p.lexer.next.Type {
+		case "VAR":
+			decl.AddChild(p.parseField())
+		case "END": // linha vazia
+		default:
+			panic("[Parser] Only field declarations are allowed in struct, got " + p.lexer.next.Type)
+		}
+		p.expect("END", "Expected end of line in struct")
+	}
+
+	p.expect("CLOSE_BRACE", "Expected '}' to close struct")
+	return decl
+}
+
+// FIELD = "var", IDEN, TYPE ;
+// Sem inicialização: o valor inicial é sempre o zero do tipo.
+func (p *Parser) parseField() Node {
+	p.lexer.selectNext() // consome "var"
+	identifier := p.parseIdentifier("Expected field name after 'var'")
+	fieldType := p.parseType("Expected field type")
+	if p.is("ASSIGN") {
+		panic("[Parser] Struct fields cannot be initialized in declaration")
+	}
+	return NewVarDec(fieldType, identifier, nil)
 }
 
 // BLOCK = "{", END, { STATEMENT, END }, "}" ;
@@ -126,11 +196,11 @@ func (p *Parser) parseStatement() Node {
 // Comandos
 // ============================================================
 
-// ASSIGNMENT = IDEN, "=", BEXPR ;
+// ASSIGNMENT = IDEN, FIELDS, "=", BEXPR ;
 func (p *Parser) parseAssignment() Node {
-	identifier := p.parseIdentifier("Expected identifier in assignment")
+	target := p.parseFields(p.parseIdentifier("Expected identifier in assignment"))
 	p.expect("ASSIGN", "Expected '=' in assignment")
-	return NewAssignment(identifier, p.parseBExpr())
+	return NewAssignment(target, p.parseBExpr())
 }
 
 // VARDEC = "var", IDEN, TYPE, [ "=", BEXPR ] ;
@@ -139,11 +209,7 @@ func (p *Parser) parseVarDec() Node {
 	p.lexer.selectNext() // consome "var"
 	identifier := p.parseIdentifier("Expected identifier after 'var'")
 
-	if !p.is("TYPE") {
-		panic("[Parser] Expected type in variable declaration")
-	}
-	varType := p.lexer.next.Value.(string)
-	p.lexer.selectNext()
+	varType := p.parseType("Expected type in variable declaration")
 
 	// Atribuição na declaração é opcional.
 	if !p.is("ASSIGN") {
@@ -265,7 +331,7 @@ func (p *Parser) parseFactor() Node {
 	return p.parsePrimary()
 }
 
-// PRIMARY = INT | STR | BOOL | IDEN | "(", BEXPR, ")" | "Scanln", "(", ")" ;
+// PRIMARY = INT | STR | BOOL | IDEN, [ FUNCCALL ], FIELDS | "(", BEXPR, ")" | "Scanln", "(", ")" ;
 func (p *Parser) parsePrimary() Node {
 	token := p.lexer.next
 
@@ -284,9 +350,9 @@ func (p *Parser) parsePrimary() Node {
 	case "IDEN":
 		p.lexer.selectNext()
 		if p.is("OPEN_PAR") {
-			return p.parseFuncCall(token.Value.(string))
+			return p.parseFields(p.parseFuncCall(token.Value.(string)))
 		}
-		return NewIdentifier(token.Value.(string))
+		return p.parseFields(NewIdentifier(token.Value.(string)))
 
 	case "OPEN_PAR":
 		p.lexer.selectNext()
@@ -321,9 +387,8 @@ func (p *Parser) parseFuncDeclaration() Node {
 	p.expect("CLOSE_PAR", "Expected ')' to close parameter list")
 
 	returnType := ""
-	if p.is("TYPE") {
-		returnType = p.lexer.next.Value.(string)
-		p.lexer.selectNext()
+	if p.isAny("TYPE", "IDEN") {
+		returnType = p.parseType("Expected return type")
 	}
 
 	children = append(children, p.parseBlock())
@@ -333,11 +398,7 @@ func (p *Parser) parseFuncDeclaration() Node {
 // PARAM = IDEN, TYPE ;
 func (p *Parser) parseParameter() Node {
 	identifier := p.parseIdentifier("Expected parameter name")
-	if !p.is("TYPE") {
-		panic("[Parser] Expected parameter type")
-	}
-	paramType := p.lexer.next.Value.(string)
-	p.lexer.selectNext()
+	paramType := p.parseType("Expected parameter type")
 	return NewVarDec(paramType, identifier, nil)
 }
 

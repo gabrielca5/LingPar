@@ -36,6 +36,8 @@ func asString(v Variable) string {
 		return value
 	case bool:
 		return strconv.FormatBool(value)
+	case Instance:
+		panic("[Semantic] Cannot convert struct '" + v.Type + "' to string")
 	default:
 		panic("[Semantic] Value of unknown type")
 	}
@@ -86,6 +88,9 @@ func (i *Identifier) Evaluate(st *SymbolTable) Variable { // ----------- Identif
 	variable := st.Get(i.Value.(string))
 	if variable.IsFunction {
 		panic("[Semantic] '" + i.Value.(string) + "' is a function, not a variable")
+	}
+	if variable.IsStruct {
+		panic("[Semantic] '" + i.Value.(string) + "' is a type, not a variable")
 	}
 	return variable
 }
@@ -181,6 +186,9 @@ func compare(operator string, left Variable, right Variable) Variable {
 	if left.Type != right.Type {
 		panic("[Semantic] Cannot compare " + left.Type + " with " + right.Type)
 	}
+	if _, isStruct := left.Value.(Instance); isStruct {
+		panic("[Semantic] Cannot compare values of struct '" + left.Type + "'")
+	}
 	switch left.Type {
 	case "int":
 		return boolVar(ordered(operator, left.Value.(int), right.Value.(int)))
@@ -226,8 +234,79 @@ func (c *ConstDecl) Evaluate(st *SymbolTable) Variable { // ------------ ConstDe
 }
 
 func (a *Assignment) Evaluate(st *SymbolTable) Variable { // ----------- Assignment
-	st.Set(nameOf(a.Children[0], "assignment"), a.Children[1].Evaluate(st))
+	value := a.Children[1].Evaluate(st)
+	if field, ok := a.Children[0].(*FieldAccess); ok {
+		field.Assign(st, value)
+		return Variable{}
+	}
+	st.Set(nameOf(a.Children[0], "assignment"), value)
 	return Variable{}
+}
+
+// ============================================================
+// Structs
+// ============================================================
+
+// StructDec só registra o molde; nenhuma memória é criada aqui. Os tipos dos
+// atributos precisam ser primitivos ou structs declaradas antes, o que
+// também impede uma struct de conter a si mesma.
+func (s *StructDec) Evaluate(st *SymbolTable) Variable { // ------------ StructDec
+	name := s.Value.(string)
+	seen := map[string]bool{}
+	for _, child := range s.Children {
+		field := child.(*VarDec)
+		fieldName := nameOf(field.Children[0], "field declaration")
+		fieldType := field.Value.(string)
+		if seen[fieldName] {
+			panic("[Semantic] Field '" + fieldName + "' declared more than once in struct '" + name + "'")
+		}
+		seen[fieldName] = true
+		if fieldType == name {
+			panic("[Semantic] Struct '" + name + "' cannot contain itself")
+		}
+		if !st.isType(fieldType) {
+			panic("[Semantic] Unknown type '" + fieldType + "' for field '" + fieldName + "' of struct '" + name + "'")
+		}
+	}
+	st.CreateStruct(name, s)
+	return Variable{}
+}
+
+// resolve avalia a expressão à esquerda do "." e devolve a variável base,
+// a instância e o atributo pedido.
+func (f *FieldAccess) resolve(st *SymbolTable) (Variable, Instance, Variable) {
+	fieldName := f.Value.(string)
+	base := f.Children[0].Evaluate(st)
+	instance, ok := base.Value.(Instance)
+	if !ok {
+		panic("[Semantic] Cannot access field '" + fieldName + "' of non-struct type " + base.Type)
+	}
+	field, exists := instance[fieldName]
+	if !exists {
+		panic("[Semantic] Struct '" + base.Type + "' has no field '" + fieldName + "'")
+	}
+	return base, instance, field
+}
+
+// O atributo herda a imutabilidade da base: em "const c = x", c.a também é imutável.
+func (f *FieldAccess) Evaluate(st *SymbolTable) Variable { // ---------- FieldAccess
+	base, _, field := f.resolve(st)
+	field.Immutable = base.Immutable
+	return field
+}
+
+// Assign grava no atributo, checando o tipo declarado na struct.
+func (f *FieldAccess) Assign(st *SymbolTable, value Variable) {
+	fieldName := f.Value.(string)
+	base, instance, field := f.resolve(st)
+	if base.Immutable {
+		panic("[Semantic] Cannot change field '" + fieldName + "': variable is immutable")
+	}
+	if field.Type != value.Type {
+		panic("[Semantic] Cannot assign " + value.Type + " to field '" + fieldName + "' of type " + field.Type)
+	}
+	field.Value = copyValue(value.Value)
+	instance[fieldName] = field
 }
 
 // ============================================================

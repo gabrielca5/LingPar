@@ -77,6 +77,26 @@ func (n *FuncCall) AddChild(child Node) {
 }
 func (n *FuncCall) Generate(st *SymbolTable) {}
 
+// StructDec - "type A struct { ... }". É só o molde: a instância concreta
+// nasce no VarDec. Value: nome. Filhos: [VarDec…] (atributos, sem valor).
+type StructDec struct{ BaseNode }
+
+func NewStructDec(name string) *StructDec {
+	return &StructDec{newBase(name)}
+}
+
+func (s *StructDec) AddChild(child Node) {
+	s.Children = append(s.Children, child)
+}
+
+// FieldAccess - "expr.campo". Value: nome do campo. Filhos: [expr].
+// Encadeia para structs aninhadas: "x.a.b" = FieldAccess(FieldAccess(x, a), b).
+type FieldAccess struct{ BaseNode }
+
+func NewFieldAccess(base Node, field string) *FieldAccess {
+	return &FieldAccess{newBase(field, base)}
+}
+
 type Return struct {
 	Child Node
 }
@@ -169,7 +189,7 @@ func NewConstDecl(identifier Node, expression Node) *ConstDecl {
 	return &ConstDecl{newBase(nil, identifier, expression)}
 }
 
-// Assignment - "x = expr". Filhos: [iden (não avaliado), expr].
+// Assignment - "x = expr" / "x.a = expr". Filhos: [iden ou FieldAccess (não avaliado), expr].
 type Assignment struct{ BaseNode }
 
 func NewAssignment(identifier Node, expression Node) *Assignment {
