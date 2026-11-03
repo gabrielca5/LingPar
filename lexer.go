@@ -32,6 +32,7 @@ var reservedWords = map[string]string{
 	"string":  "TYPE",
 	"int":     "TYPE",
 	"bool":    "TYPE",
+	"float":   "TYPE",
 }
 
 // peek devolve o caractere n posições à frente, ou 0 se passar do fim.
@@ -41,6 +42,13 @@ func (l *Lexer) peek(n int) byte {
 		return 0
 	}
 	return l.source[l.pos+n]
+}
+
+// skipDigits avança enquanto houver dígitos.
+func (l *Lexer) skipDigits() {
+	for l.pos < len(l.source) && unicode.IsDigit(rune(l.source[l.pos])) {
+		l.pos++
+	}
 }
 
 // Função de selecionar proximo, dentro da estrutura Lexer
@@ -138,10 +146,15 @@ func (l *Lexer) selectNext() {
 		value := l.source[start:l.pos]
 		l.pos++ // consome a aspa de fechamento
 		l.next = Token{Type: "STR", Value: value}
-	case unicode.IsDigit(rune(charAtual)):
+	case unicode.IsDigit(rune(charAtual)): // INT ou FLOAT ("1.6": dígitos, ponto, dígitos)
 		start := l.pos
-		for l.pos < len(l.source) && unicode.IsDigit(rune(l.source[l.pos])) {
-			l.pos++
+		l.skipDigits()
+		if l.pos < len(l.source) && l.source[l.pos] == '.' && unicode.IsDigit(rune(l.peek(1))) {
+			l.pos++ // consome o ponto
+			l.skipDigits()
+			value, _ := strconv.ParseFloat(l.source[start:l.pos], 64)
+			l.next = Token{Type: "FLOAT", Value: value}
+			return
 		}
 		value, _ := strconv.Atoi(string(l.source[start:l.pos]))
 		l.next = Token{Type: "INT", Value: value}

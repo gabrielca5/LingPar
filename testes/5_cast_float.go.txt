@@ -1,0 +1,32 @@
+var y float = 1.6
+var x int = (int) y // Converts to INT 2 and assign to x
+Println(x)
+y = x + y // z receives FLOAT 3.6
+Println(y)
+
+// operações mistas: float sempre que houver um float
+Println(7 / 2)
+Println(7 / 2.0)
+Println(2 * 1.5)
+Println(1.5 - 2)
+Println(-y)
+var z float = 3 // int promovido para float na atribuição
+Println(z + 0.25)
+
+// precedência: o cast vem antes dos operadores binários
+Println((int) 2.4 + 0.5)
+Println((int) (2.4 + 0.5))
+Println(-(int) 2.5)
+Println((float) 7 / 2)
+
+// comparações entre int e float
+Println(2 == 2.0)
+Println(1 < 1.5)
+Println((int) 2.5 > 2)
+
+// outros casts
+Println((string) 1.5 + "!")
+Println((int) "42" + 1)
+Println((float) "0.5" * 4)
+Println((bool) 0)
+Println((int) true)

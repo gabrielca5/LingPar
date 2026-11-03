@@ -32,6 +32,17 @@ func (p *Parser) parsePrimary() Node {
 
 	case "OPEN_PAR":
 		p.lexer.selectNext()
+		// Cast: "(" TYPE ")" FACTOR. Um tipo logo após o "(" distingue o
+		// cast de uma expressão entre parênteses.
+		if p.lexer.next.Type == "TYPE" {
+			castType := p.lexer.next.Value.(string)
+			p.lexer.selectNext()
+			if p.lexer.next.Type != "CLOSE_PAR" {
+				panic("[Parser] Expected ')' after cast type")
+			}
+			p.lexer.selectNext()
+			return NewCast(castType, p.parseFactor())
+		}
 		node := p.parseBExpr()
 		if p.lexer.next.Type != "CLOSE_PAR" {
 			panic("[Parser] Expected closing par")
@@ -43,6 +54,11 @@ func (p *Parser) parsePrimary() Node {
 		node := NewIntVal(p.lexer.next.Value.(int))
 		p.lexer.selectNext()
 		return node // Caso "Base" -> Início e parada
+
+	case "FLOAT":
+		node := NewFloatVal(p.lexer.next.Value.(float64))
+		p.lexer.selectNext()
+		return node
 
 	case "STR":
 		node := NewStrVal(p.lexer.next.Value.(string))

@@ -3,8 +3,10 @@ package main
 import (
 	"bufio"
 	"fmt"
+	"math"
 	"os"
 	"strconv"
+	"strings"
 )
 
 // Node agora recebe a SymbolTable em Evaluate e devolve uma Variable
@@ -29,6 +31,31 @@ type BaseNode struct {
 func intVar(value int) Variable    { return Variable{Value: value, Type: "int"} }
 func strVar(value string) Variable { return Variable{Value: value, Type: "string"} }
 func boolVar(value bool) Variable  { return Variable{Value: value, Type: "bool"} }
+func floatVar(value float64) Variable {
+	return Variable{Value: value, Type: "float"}
+}
+
+// isNumber diz se a variável é int ou float, que operam livremente entre si.
+func isNumber(v Variable) bool {
+	return v.Type == "int" || v.Type == "float"
+}
+
+// toFloat promove um número para float.
+func toFloat(v Variable) float64 {
+	if v.Type == "int" {
+		return float64(v.Value.(int))
+	}
+	return v.Value.(float64)
+}
+
+// requireNumbers garante que os operandos são int ou float.
+func requireNumbers(operator string, operands ...Variable) {
+	for _, operand := range operands {
+		if !isNumber(operand) {
+			panic("[Semantic] Operator '" + operator + "' expects int or float, got " + operand.Type)
+		}
+	}
+}
 
 // nameOf extrai o nome do Identifier à esquerda de uma atribuição/declaração.
 func nameOf(node Node, context string) string {
@@ -49,6 +76,8 @@ func asString(v Variable) string {
 		return value
 	case bool:
 		return strconv.FormatBool(value)
+	case float64:
+		return strconv.FormatFloat(value, 'g', -1, 64) // mesmo formato do Println do Go
 	default:
 		panic("[Semantic] Value of unknown type")
 	}
@@ -91,31 +120,21 @@ func (b *BinOp) Evaluate(st *SymbolTable) Variable {
 	switch operator {
 
 	// Relacionais: exigem operandos do mesmo tipo e devolvem bool.
+	// int e float se comparam entre si, como números.
 	case "EQ", "LT", "GT":
+		if isNumber(left) && isNumber(right) && left.Type != right.Type {
+			return boolVar(ordered(operator, toFloat(left), toFloat(right)))
+		}
 		if left.Type != right.Type {
 			panic("[Semantic] Cannot compare " + left.Type + " with " + right.Type)
 		}
 		switch left.Type {
 		case "int":
-			l, r := left.Value.(int), right.Value.(int)
-			switch operator {
-			case "EQ":
-				return boolVar(l == r)
-			case "LT":
-				return boolVar(l < r)
-			default:
-				return boolVar(l > r)
-			}
+			return boolVar(ordered(operator, left.Value.(int), right.Value.(int)))
+		case "float":
+			return boolVar(ordered(operator, left.Value.(float64), right.Value.(float64)))
 		case "string":
-			l, r := left.Value.(string), right.Value.(string)
-			switch operator {
-			case "EQ":
-				return boolVar(l == r)
-			case "LT":
-				return boolVar(l < r)
-			default:
-				return boolVar(l > r)
-			}
+			return boolVar(ordered(operator, left.Value.(string), right.Value.(string)))
 		default: // bool: só igualdade faz sentido
 			if operator != "EQ" {
 				panic("[Semantic] Operator '" + operator + "' is not defined for bool")
@@ -123,27 +142,16 @@ func (b *BinOp) Evaluate(st *SymbolTable) Variable {
 			return boolVar(left.Value.(bool) == right.Value.(bool))
 		}
 
-	// PLUS é sobrecarregado: soma de inteiros ou concatenação, quando
+	// PLUS é sobrecarregado: soma de números ou concatenação, quando
 	// qualquer um dos lados é string.
 	case "PLUS":
 		if left.Type == "string" || right.Type == "string" {
 			return strVar(asString(left) + asString(right))
 		}
-		requireType("+", "int", left, right)
-		return intVar(left.Value.(int) + right.Value.(int))
+		return arithmetic(operator, left, right)
 
-	case "MINUS": // aritmético
-		requireType("-", "int", left, right)
-		return intVar(left.Value.(int) - right.Value.(int))
-	case "MULT": // aritmético
-		requireType("*", "int", left, right)
-		return intVar(left.Value.(int) * right.Value.(int))
-	case "DIV": // aritmético
-		requireType("/", "int", left, right)
-		if right.Value.(int) == 0 {
-			panic("[Semantic] Division by zero")
-		}
-		return intVar(left.Value.(int) / right.Value.(int))
+	case "MINUS", "MULT", "DIV": // aritméticos
+		return arithmetic(operator, left, right)
 	case "XOR": // bitwise
 		requireType("^", "int", left, right)
 		return intVar(left.Value.(int) ^ right.Value.(int))
@@ -158,6 +166,57 @@ func (b *BinOp) Evaluate(st *SymbolTable) Variable {
 
 	default:
 		panic("[BinOp] Unknown operator: " + operator)
+	}
+}
+
+// ordered aplica EQ / LT / GT a qualquer tipo ordenável.
+func ordered[T int | float64 | string](operator string, l T, r T) bool {
+	switch operator {
+	case "EQ":
+		return l == r
+	case "LT":
+		return l < r
+	default:
+		return l > r
+	}
+}
+
+// arithmetic aplica + - * / a números: int com int dá int; se algum dos
+// lados for float, os dois são promovidos e o resultado é float.
+func arithmetic(operator string, left Variable, right Variable) Variable {
+	symbol := map[string]string{"PLUS": "+", "MINUS": "-", "MULT": "*", "DIV": "/"}[operator]
+	requireNumbers(symbol, left, right)
+
+	if left.Type == "int" && right.Type == "int" {
+		l, r := left.Value.(int), right.Value.(int)
+		switch operator {
+		case "PLUS":
+			return intVar(l + r)
+		case "MINUS":
+			return intVar(l - r)
+		case "MULT":
+			return intVar(l * r)
+		default:
+			if r == 0 {
+				panic("[Semantic] Division by zero")
+			}
+			return intVar(l / r)
+		}
+	}
+
+	l, r := toFloat(left), toFloat(right)
+	switch operator {
+	case "PLUS":
+		return floatVar(l + r)
+	case "MINUS":
+		return floatVar(l - r)
+	case "MULT":
+		return floatVar(l * r)
+	default:
+		if r == 0 {
+			panic("[Semantic] Division by zero")
+		}
+		return floatVar(l / r)
 	}
 }
 
@@ -176,10 +235,13 @@ func (u *UnOp) Evaluate(st *SymbolTable) Variable {
 
 	switch u.Value.(string) {
 	case "PLUS":
-		requireType("+", "int", value)
+		requireNumbers("+", value)
 		return value
 	case "MINUS":
-		requireType("-", "int", value)
+		requireNumbers("-", value)
+		if value.Type == "float" {
+			return floatVar(-value.Value.(float64))
+		}
 		return intVar(-value.Value.(int))
 	case "NOT":
 		requireType("!", "bool", value)
@@ -201,6 +263,93 @@ func NewIntVal(value int) *IntVal {
 // Evaluate faz o override: retorna o próprio valor inteiro.
 func (i *IntVal) Evaluate(st *SymbolTable) Variable {
 	return intVar(i.Value.(int))
+}
+
+// FloatVal - Float value ("1.6"). Não contém filhos. Análogo ao IntVal.
+type FloatVal struct {
+	BaseNode
+}
+
+func NewFloatVal(value float64) *FloatVal {
+	return &FloatVal{BaseNode{Value: value, Children: nil}}
+}
+
+func (f *FloatVal) Evaluate(st *SymbolTable) Variable {
+	return floatVar(f.Value.(float64))
+}
+
+// Cast - operador unário de conversão ("(int) y"). O tipo de destino fica
+// no atributo Value; 1 filho, a expressão convertida.
+type Cast struct {
+	BaseNode
+}
+
+func NewCast(castType string, child Node) *Cast {
+	return &Cast{BaseNode{Value: castType, Children: []Node{child}}}
+}
+
+// Evaluate converte o valor do filho para o tipo do cast. float → int
+// arredonda para o inteiro mais próximo ((int) 1.6 == 2). Strings só viram
+// número/bool se o texto for válido.
+func (c *Cast) Evaluate(st *SymbolTable) Variable {
+	value := c.Children[0].Evaluate(st)
+	target := c.Value.(string)
+	fail := func() {
+		panic("[Semantic] Cannot cast " + value.Type + " '" + asString(value) + "' to " + target)
+	}
+
+	switch target {
+	case "int":
+		switch value.Type {
+		case "int":
+			return value
+		case "float":
+			return intVar(int(math.Round(value.Value.(float64))))
+		case "bool":
+			if value.Value.(bool) {
+				return intVar(1)
+			}
+			return intVar(0)
+		case "string":
+			converted, err := strconv.Atoi(value.Value.(string))
+			if err != nil {
+				fail()
+			}
+			return intVar(converted)
+		}
+	case "float":
+		switch value.Type {
+		case "int", "float":
+			return floatVar(toFloat(value))
+		case "bool":
+			if value.Value.(bool) {
+				return floatVar(1)
+			}
+			return floatVar(0)
+		case "string":
+			converted, err := strconv.ParseFloat(value.Value.(string), 64)
+			if err != nil {
+				fail()
+			}
+			return floatVar(converted)
+		}
+	case "bool":
+		switch value.Type {
+		case "bool":
+			return value
+		case "int", "float":
+			return boolVar(toFloat(value) != 0)
+		case "string":
+			converted, err := strconv.ParseBool(value.Value.(string))
+			if err != nil {
+				fail()
+			}
+			return boolVar(converted)
+		}
+	case "string":
+		return strVar(asString(value))
+	}
+	panic("[Cast] Unknown cast to " + target)
 }
 
 // StrVal - String value. Não contém filhos. Análogo ao IntVal.
@@ -329,7 +478,7 @@ func (f *For) Evaluate(st *SymbolTable) Variable {
 }
 
 // Scan - leitura de um valor da entrada padrão (Scanln()). Sem filhos.
-// O token lido vira int quando é numérico, e string caso contrário,
+// O token lido vira int ou float quando é numérico, e string caso contrário,
 // permitindo usar a entrada em comparações de texto.
 type Scan struct {
 	BaseNode
@@ -348,6 +497,10 @@ func (s *Scan) Evaluate(st *SymbolTable) Variable {
 	text := stdin.Text()
 	if value, err := strconv.Atoi(text); err == nil {
 		return intVar(value)
+	}
+	// ParseFloat também aceita "inf"/"nan": sem dígito, continua sendo texto.
+	if value, err := strconv.ParseFloat(text, 64); err == nil && strings.ContainsAny(text, "0123456789") {
+		return floatVar(value)
 	}
 	return strVar(text)
 }

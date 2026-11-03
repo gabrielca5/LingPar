@@ -36,6 +36,8 @@ func zeroValue(varType string) any {
 		return ""
 	case "bool":
 		return false
+	case "float":
+		return 0.0
 	default:
 		panic("[Semantic] Unknown type '" + varType + "'")
 	}
@@ -78,6 +80,10 @@ func (st *SymbolTable) Set(name string, value Variable) {
 	}
 	if current.Immutable {
 		panic("[Semantic] Cannot change the value of '" + name + "': variable is immutable")
+	}
+	// int → float é promoção implícita; o contrário exige cast.
+	if current.Type == "float" && value.Type == "int" {
+		value = floatVar(float64(value.Value.(int)))
 	}
 	if current.Type != value.Type {
 		panic("[Semantic] Cannot assign " + value.Type + " to variable '" + name + "' of type " + current.Type)
