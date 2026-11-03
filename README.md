@@ -4,7 +4,7 @@
 
 Repositório para a matéria de LingPar
 
-![Diagrama Sintático](https://compiler-tester.insper-comp.com.br/ds?version=v2.3)
+![Diagrama Sintático](https://compiler-tester.insper-comp.com.br/ds?version=v3.0)
 
 
 ## EBNF
