@@ -60,7 +60,6 @@ type FuncDec struct {
 func NewFuncDec(returnType string, children ...Node) *FuncDec {
 	return &FuncDec{ReturnType: returnType, Children: children}
 }
-func (n *FuncDec) Generate(st *SymbolTable) {}
 
 // Chamada de funcao
 type FuncCall struct {
@@ -75,14 +74,12 @@ func NewFuncCall(name string, children ...Node) *FuncCall {
 func (n *FuncCall) AddChild(child Node) {
 	n.Children = append(n.Children, child)
 }
-func (n *FuncCall) Generate(st *SymbolTable) {}
 
 type Return struct {
 	Child Node
 }
 
-func NewReturn(child Node) *Return         { return &Return{Child: child} }
-func (n *Return) Generate(st *SymbolTable) {}
+func NewReturn(child Node) *Return { return &Return{Child: child} }
 
 // ============================================================
 // Valores

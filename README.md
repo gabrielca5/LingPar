@@ -42,6 +42,19 @@ go build -o LingPar.exe .
 ./LingPar.exe programa.go --asm    # gera assembly NASM (v3.x)
 ```
 
+No assembly (sem strings), cada função vira o procedimento `func_<nome>`.
+Quem chama empilha os argumentos de trás pra frente e faz `call`. A função
+salva e zera o EBP/ESP no início e os reestabelece antes do `ret`. Dentro
+dela, `[EBP+4]` é o endereço de retorno e os argumentos ficam em `[EBP+8]`,
+`[EBP+12]`, ..., na ordem da declaração. As locais ficam em `[EBP-4]`,
+`[EBP-8]`, ... O retorno volta em EAX. As globais ficam na seção `.data`
+(`global_<nome>`), já que o EBP muda a cada chamada.
+
+```sh
+./LingPar.exe testes/asm_funcoes.go --asm
+nasm -f elf32 testes/asm_funcoes.asm -o prog.o && gcc -m32 -no-pie prog.o -o prog && ./prog
+```
+
 ## Testes
 
 Programas de teste em `testes/`:
@@ -52,6 +65,7 @@ Programas de teste em `testes/`:
 - `4_entrada_string`: if/for com string lida do `Scanln()`
 - `basico`: exemplo do roteiro 9 (escopo global, local e de bloco)
 - `recursao`: fatorial recursivo
+- `asm_funcoes`: geração de código de funções (ordem dos argumentos, globais, recursão, chamada adiante, escopo de bloco)
 - `erro_nargs`, `erro_tipo_arg`, `erro_func_inexistente`, `erro_escopo`: erros de chamada de função e escopo
 
 ```sh

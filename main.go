@@ -49,6 +49,7 @@ func main() {
 	// Geração de assembly (trilha 3.x) só com a flag --asm.
 	if len(os.Args) > 2 && os.Args[2] == "--asm" {
 		root.Generate(st)
+		NewFuncCall("main").Generate(st)
 		code.Dump(strings.TrimSuffix(path, filepath.Ext(path)) + ".asm")
 		return
 	}

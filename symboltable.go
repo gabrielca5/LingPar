@@ -8,7 +8,7 @@ type Variable struct {
 	Type       string
 	Immutable  bool
 	IsFunction bool // true quando Value guarda um *FuncDec
-	Shift      int
+	Shift      int  // no assembly: endereço = EBP - Shift (argumentos têm Shift negativo)
 }
 
 // SymbolTable armazena as variáveis do programa em execução.
@@ -18,7 +18,13 @@ type SymbolTable struct {
 	shift  int
 }
 
+// NextShift reserva 4 bytes no frame da função. Escopos de bloco (if, for,
+// bloco solto) não têm frame próprio: delegam ao escopo da função, filho
+// direto da tabela global, para os deslocamentos não se sobreporem.
 func (st *SymbolTable) NextShift() int {
+	if st.parent != nil && st.parent.parent != nil {
+		return st.parent.NextShift()
+	}
 	st.shift += 4 // cada variável ocupa 4 bytes na pilha
 	return st.shift
 }
@@ -96,6 +102,15 @@ func (st *SymbolTable) CreateVariable(name string, varType string) {
 		panic("[Semantic] Variable '" + name + "' already declared")
 	}
 	st.table[name] = Variable{Value: zeroValue(varType), Type: varType, Immutable: false, Shift: st.NextShift()}
+}
+
+// CreateArgument declara um parâmetro de função no assembly. Ele já está
+// na pilha (empilhado por quem chamou), acima do EBP: [EBP+offset].
+func (st *SymbolTable) CreateArgument(name string, varType string, offset int) {
+	if _, exists := st.table[name]; exists {
+		panic("[Semantic] Variable '" + name + "' already declared")
+	}
+	st.table[name] = Variable{Type: varType, Shift: -offset}
 }
 
 // Declare cria uma variável já com valor, inferindo o tipo da expressão.
