@@ -36,8 +36,8 @@ não podem usar `return`.
 
 ```sh
 go build -o LingPar.exe .
-./LingPar.exe programa.go          # interpreta (v2.x)
-./LingPar.exe programa.go --asm    # gera assembly NASM (v3.x)
+./LingPar.exe programa.go          # gera programa.asm em NASM (v3.x)
+./LingPar.exe programa.go --eval   # interpreta (v2.x)
 ```
 
 No assembly (sem strings), cada função vira o procedimento `func_<nome>`.
@@ -49,7 +49,7 @@ dela, `[EBP+4]` é o endereço de retorno e os argumentos ficam em `[EBP+8]`,
 (`global_<nome>`), já que o EBP muda a cada chamada.
 
 ```sh
-./LingPar.exe testes/asm_funcoes.go --asm
+./LingPar.exe testes/asm_funcoes.go
 nasm -f elf32 testes/asm_funcoes.asm -o prog.o && gcc -m32 -no-pie prog.o -o prog && ./prog
 ```
 

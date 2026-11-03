@@ -26,7 +26,7 @@ func Run(source string) Node {
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Println("Uso: main <arquivo> [--asm]")
+		fmt.Println("Uso: main <arquivo> [--eval]")
 		os.Exit(1)
 	}
 
@@ -46,17 +46,16 @@ func main() {
 	root := Run(filtered)
 	st := NewSymbolTable(nil)
 
-	// Geração de assembly (trilha 3.x) só com a flag --asm.
-	if len(os.Args) > 2 && os.Args[2] == "--asm" {
-		root.Generate(st)
-		NewFuncCall("main").Generate(st)
-		code.Dump(strings.TrimSuffix(path, filepath.Ext(path)) + ".asm")
+	// Interpretação (trilha 2.x) só com a flag --eval.
+	if len(os.Args) > 2 && os.Args[2] == "--eval" {
+		root.Evaluate(st)
+		NewFuncCall("main").Evaluate(st)
 		return
 	}
 
-	// Interpretação (trilha 2.x): registra variáveis globais e funções.
-	// Na etapa 5 entra aqui a chamada da main().
-
-	root.Evaluate(st)
-	NewFuncCall("main").Evaluate(st)
+	// Geração de assembly (trilha 3.x), o padrão: "compiler programa.go"
+	// grava programa.asm, como o corretor espera.
+	root.Generate(st)
+	NewFuncCall("main").Generate(st)
+	code.Dump(strings.TrimSuffix(path, filepath.Ext(path)) + ".asm")
 }
